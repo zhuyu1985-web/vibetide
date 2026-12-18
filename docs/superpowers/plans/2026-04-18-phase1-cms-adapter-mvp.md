@@ -201,9 +201,9 @@ Edit `.env.example`，在末尾追加：
 ```bash
 # ===== CMS (华栖云) =====
 CMS_HOST=https://console.demo.chinamcloud.cn/cmsback
-CMS_LOGIN_CMC_ID=<从 MMS/CMC 获取；P1 使用测试值 ac51d9649c03fa148b0a6d150e29de12>
-CMS_LOGIN_CMC_TID=<从 MMS/CMC 获取；P1 使用测试值 267afa81ecd99962ef229c4bdcc1b33f>
-CMS_TENANT_ID=ca37d5448dbf436626c4333df819ec6d
+CMS_LOGIN_CMC_ID=<从 MMS/CMC 获取；P1 使用测试值 <已移除>>
+CMS_LOGIN_CMC_TID=<从 MMS/CMC 获取；P1 使用测试值 <已移除>>
+CMS_TENANT_ID=<已移除>
 CMS_USERNAME=superAdmin
 CMS_DEFAULT_COVER_URL=https://media.demo.chinamcloud.cn/image/default-cover.jpg
 CMS_TIMEOUT_MS=15000
@@ -222,9 +222,9 @@ VIBETIDE_CATALOG_SYNC_ENABLED=true        # 栏目同步（cron + 手动）
 # 追加到 .env.local（不提交到 git）
 echo '
 CMS_HOST=https://console.demo.chinamcloud.cn/cmsback
-CMS_LOGIN_CMC_ID=ac51d9649c03fa148b0a6d150e29de12
-CMS_LOGIN_CMC_TID=267afa81ecd99962ef229c4bdcc1b33f
-CMS_TENANT_ID=ca37d5448dbf436626c4333df819ec6d
+CMS_LOGIN_CMC_ID=<已移除>
+CMS_LOGIN_CMC_TID=<已移除>
+CMS_TENANT_ID=<已移除>
 CMS_USERNAME=superAdmin
 CMS_DEFAULT_COVER_URL=https://media.demo.chinamcloud.cn/image/default-cover.jpg
 CMS_TIMEOUT_MS=15000
