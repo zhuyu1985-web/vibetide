@@ -92,7 +92,7 @@ export const getOrgMembers = cache(
     return users.map((u) => ({
       id: u.id,
       displayName: u.displayName,
-      email: null, // email is in auth.users, not user_profiles
+      email: u.email,
       role: u.role,
       isSuperAdmin: u.isSuperAdmin,
       organizationId: u.organizationId,
@@ -131,7 +131,7 @@ export const getAllUsers = cache(async (): Promise<UserWithRoles[]> => {
   return users.map((u) => ({
     id: u.id,
     displayName: u.displayName,
-    email: null,
+    email: u.email,
     role: u.role,
     isSuperAdmin: u.isSuperAdmin,
     organizationId: u.organizationId,
