@@ -274,6 +274,7 @@ export default function UsersClient({
                 )}
               </div>
               <div className="text-xs text-muted-foreground flex items-center gap-3 mt-0.5">
+                {user.email && <span className="truncate">{user.email}</span>}
                 {user.organizationName && <span>{user.organizationName}</span>}
                 <span>
                   加入于{" "}
