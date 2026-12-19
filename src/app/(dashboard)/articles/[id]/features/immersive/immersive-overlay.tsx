@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { ArticleReader } from "../reader/article-reader";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 import type { ArticleDetail } from "@/lib/types";
 import type { AppearanceSettings } from "../../types";
 
@@ -22,8 +23,7 @@ export function ImmersiveOverlay({
   organizationId,
   onClose,
 }: ImmersiveOverlayProps) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
