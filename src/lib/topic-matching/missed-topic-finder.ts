@@ -24,7 +24,7 @@ import { and, eq, gte, ilike, desc, inArray, sql, or, isNull } from "drizzle-orm
 export function normalizeTitle(title: string): string {
   return title
     .replace(/[\s\u3000]+/g, "")
-    .replace(/[，。、：；！？（）【】《》""''—\-,.!?()\[\]<>:"]/g, "")
+    .replace(/[，。、：；！？（）【】《》“”‘’""''—\-,.!?()\[\]<>:"]/g, "")
     .slice(0, 40);
 }
 
@@ -156,6 +156,8 @@ export async function detectMissedTopicsForOrg(params: {
       .onConflictDoUpdate({
         target: [missedTopics.organizationId, missedTopics.contentFingerprint],
         set: {
+          // 主帖和相关帖来自同一次分组，要一起更新，主帖才不会又出现在相关帖里
+          primaryBenchmarkPostId: primary.id,
           relatedBenchmarkPostIds: related.map((r) => r.id),
           heatScore,
           updatedAt: new Date(),

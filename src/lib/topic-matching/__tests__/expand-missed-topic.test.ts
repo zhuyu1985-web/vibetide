@@ -22,7 +22,7 @@ vi.mock("@/lib/agent/model-router", () => ({
 import { benchmarkAccounts, benchmarkPosts, missedTopics } from "@/db/schema/topic-compare-v2";
 import { expandMissedTopic, extractKeywords as extractKeywordsForExpand } from "../expand-missed-topic";
 import { extractKeywords as extractKeywordsForRecall } from "../keyword-recall";
-import { hoursAgo, labeledBenchmarkPosts, MY_POST_TITLES, ORG_ID, OTHER_ORG_ID } from "./labeled-dataset";
+import { BP, hoursAgo, labeledBenchmarkPosts, labeledPost, MY_POST_TITLES, ORG_ID, OTHER_ORG_ID } from "./labeled-dataset";
 import { scriptedModel } from "./scripted-model";
 
 const current = (): InMemoryDb => {
@@ -245,6 +245,18 @@ describe("expandMissedTopic：召回候选", () => {
     expect(mocks.generateObject).not.toHaveBeenCalled();
     expect(topicRow().relatedBenchmarkPostIds).toEqual(["bp-already-related"]);
   });
+
+  it("主帖标题带中文引号时，引号当作标点，能召回标题里只含引号内那几个字的候选", async () => {
+    const quotedTitle = "“梅花”来袭：浙江沿海多地停课";
+    await seedTopic({ title: quotedTitle });
+    await seedPrimary({ title: quotedTitle, body: null });
+    await seedPost("bp-plum-only", { title: "台风梅花登陆浙江", publishedAt: hoursAgo(12, base) });
+    mocks.generateObject.mockImplementation(scriptedModel({ [quotedTitle]: anchorOutput }));
+
+    await expandMissedTopic({ orgId: ORG_ID, topicId: TOPIC_ID });
+
+    expect(candidateIdsInPrompt(modelMessages()[1].content)).toEqual(["bp-plum-only"]);
+  });
 });
 
 describe("expandMissedTopic：模型判定与回写", () => {
@@ -331,11 +343,22 @@ describe("两处检索词提取的结果一致", () => {
       "",
       "快讯",
       "C919 开通首条国际航线",
+      // 标题带中文引号：双引号、单引号各一个
+      "‘梅花’来袭 多地停课",
+      "他说‘台风’来了",
     ];
 
     for (const title of titles) {
       expect(extractKeywordsForExpand(title), title).toEqual(extractKeywordsForRecall(title));
     }
     expect(extractKeywordsForExpand(PRIMARY_TITLE)).not.toEqual([]);
+    // 标题带中文引号的那一篇：两处都是引号两侧的字分开成词
+    expect(extractKeywordsForExpand(labeledPost(BP.typhoonRewritten).title)).toEqual([
+      "梅花",
+      "来袭",
+      "浙江沿海多条航线停航",
+      "浙江沿海",
+      "浙江沿海多条",
+    ]);
   });
 });

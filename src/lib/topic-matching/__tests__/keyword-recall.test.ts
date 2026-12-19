@@ -82,6 +82,18 @@ describe("extractKeywords：从本账号稿件标题提取检索词", () => {
   it("空标题返回空", () => {
     expect(extractKeywords("")).toEqual([]);
   });
+
+  it("中文引号当作标点：引号去掉后，两侧的字分开成词", () => {
+    expect(extractKeywords("“梅花”来袭：浙江沿海多条航线停航")).toEqual([
+      "梅花",
+      "来袭",
+      "浙江沿海多条航线停航",
+      "浙江沿海",
+      "浙江沿海多条",
+    ]);
+    expect(extractKeywords("‘梅花’来袭 多地停课")).toEqual(["梅花", "来袭", "多地停课"]);
+    expect(extractKeywords("他说‘台风’来了")).toEqual(["他说", "台风", "来了"]);
+  });
 });
 
 describe("recallCandidates：在对标稿件里召回候选", () => {
@@ -235,6 +247,20 @@ describe("recallCandidates：在对标稿件里召回候选", () => {
     });
 
     expect(rows.map((row) => row.id)).toEqual(["bp-lower"]);
+  });
+
+  it("本账号稿件标题带中文引号时，引号两侧的字分开当检索词，能召回只含其中一个词的对标稿件", async () => {
+    await seedAccount("acc-preset");
+    await seedPost("bp-plum-only", "acc-preset", { title: "台风梅花登陆浙江", publishedAt: BASE });
+    await seedPost("bp-quoted", "acc-preset", { title: "“梅花”来袭 沿海停航", publishedAt: BASE });
+
+    const rows = await recallCandidates({
+      orgId: ORG_ID,
+      title: "“梅花”来袭：浙江沿海多条航线停航",
+      publishedAt: BASE,
+    });
+
+    expect(rows.map((row) => row.id).sort()).toEqual(["bp-plum-only", "bp-quoted"]);
   });
 
   it("标题提取不出检索词时不查询，直接返回空", async () => {

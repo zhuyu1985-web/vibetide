@@ -84,6 +84,17 @@ const MODEL_JUDGMENTS: ScriptedJudgments = {
     ],
     overallTopic: "C919商业运营进展",
   },
+  // 漏选题扩展：锚点是““梅花”来袭：浙江沿海多条航线停航”这篇，标题带中文引号
+  [labeledPost(BP.typhoonRewritten).title]: {
+    matched: [
+      { candidateId: BP.typhoonCctv, similarityScore: 0.9, reason: "同一台风登陆事件" },
+      { candidateId: BP.typhoonOwn, similarityScore: 0.88, reason: "同一登陆事件" },
+      { candidateId: BP.typhoonSummary, similarityScore: 0.8, reason: "同一登陆事件的一句话报道" },
+      // 同一个台风，报的是预报技术，事件不同，不到扩展用的阈值 0.7
+      { candidateId: BP.typhoonAi, similarityScore: 0.4, reason: "只是同一个台风" },
+    ],
+    overallTopic: "台风梅花登陆浙江",
+  },
 };
 
 let base: number;
@@ -358,15 +369,50 @@ describe("带人工标注的数据集：漏选题扩展", () => {
     expect(content).toContain(`id=${BP.c919}`);
   });
 
-  it("标题与其他稿件没有共同检索词的疑似漏选题扩展不到任何稿件，继续留待人工确认", async () => {
+  it("“梅花”来袭这一条：中文引号当标点之后，召回提到梅花的 4 篇报道，并入同题的 3 篇，结论仍是待人工确认", async () => {
     const topic = rowOfPrimary(BP.typhoonRewritten);
+    expect(topic.relatedBenchmarkPostIds).toEqual([]);
+    // 正向匹配阶段模型已经被调用过，这里只数扩展这一步
+    mocks.generateObject.mockClear();
+
+    const result = await expandMissedTopic({ orgId: ORG_ID, topicId: topic.id as string });
+
+    expect(result).toEqual({ expanded: 3, totalRelated: 3 });
+    expect(rowOfPrimary(BP.typhoonRewritten).relatedBenchmarkPostIds).toEqual([
+      BP.typhoonCctv,
+      BP.typhoonOwn,
+      BP.typhoonSummary,
+    ]);
+    expect(mocks.generateObject).toHaveBeenCalledTimes(1);
+    // 候选是标题或摘要里含“梅花”的 4 篇；报预报技术的那一篇相似度不到 0.7，没有并入
+    const content = mocks.generateObject.mock.calls[0][0].messages[1].content as string;
+    expect(content.match(/id=(bp-[a-z0-9-]+)/g)).toHaveLength(4);
+    expect(content).toContain(`id=${BP.typhoonAi}`);
+    expect(rowOfPrimary(BP.typhoonRewritten)).toMatchObject({ decision: "suspected" });
+  });
+
+  it("与其他稿件没有共同检索词的疑似漏选题扩展不到任何稿件，继续留待人工确认", async () => {
+    // “快讯”：检索词只有标题自己，检索范围内没有哪篇稿件含它
+    const post = labeledPost(BP.flash);
+    const keywords = extractKeywords(post.title);
+    expect(keywords.length).toBeGreaterThan(0);
+    const others = labeledBenchmarkPosts.filter(
+      (item) => item.id !== post.id && !OUT_OF_SCOPE_POSTS.has(item.id),
+    );
+    for (const other of others) {
+      const shared = keywords.filter((keyword) => textOf(other).includes(keyword.toLowerCase()));
+      expect(shared, other.id).toEqual([]);
+    }
+
+    const topic = rowOfPrimary(BP.flash);
+    // 正向匹配阶段模型已经被调用过，这里只数扩展这一步
     mocks.generateObject.mockClear();
 
     const result = await expandMissedTopic({ orgId: ORG_ID, topicId: topic.id as string });
 
     expect(result).toEqual({ expanded: 0, totalRelated: 0 });
     expect(mocks.generateObject).not.toHaveBeenCalled();
-    expect(rowOfPrimary(BP.typhoonRewritten)).toMatchObject({
+    expect(rowOfPrimary(BP.flash)).toMatchObject({
       decision: "suspected",
       relatedBenchmarkPostIds: [],
     });

@@ -258,6 +258,132 @@ describe("findSameTopicMatches：匹配结果的缓存", () => {
     expect(mocks.generateObject).toHaveBeenCalledTimes(1);
   });
 
+  it("缓存过期后重新匹配：主题概括、匹配方式、分析来源写成这一次的取值，再查命中缓存读到的也是新的", async () => {
+    await seedMyPost();
+    await seedBenchmarkPosts(["台风梅花登陆浙江 沿海多地停课"]);
+    await current().seed(topicMatches, {
+      organizationId: ORG_ID,
+      myPostId: MY_POST_ID,
+      benchmarkPostIds: ["bp-old"],
+      matchCount: 1,
+      similarityScore: 0.9,
+      // 演示数据脚本写进来的记录，这两个字段不是模型匹配的取值
+      matchedBy: "manual",
+      aiAnalysisSource: "manual_seed",
+      matchedReasons: [{ benchmarkPostId: "bp-old", similarityScore: 0.9, reason: "过期缓存里的理由" }],
+      aiAnalysis: { overallTopic: "过期的主题" },
+      expiresAt: new Date(Date.now() - 3_600_000),
+    });
+    mocks.generateObject.mockImplementation(
+      scriptedModel({
+        [MY_TITLE]: {
+          matched: [{ candidateId: "bp-0", similarityScore: 0.9, reason: "重新判定" }],
+          overallTopic: "台风梅花登陆浙江",
+        },
+      }),
+    );
+
+    const refreshed = await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID });
+
+    expect(refreshed).toMatchObject({ cached: false, overallTopic: "台风梅花登陆浙江" });
+    expect(current().rows(topicMatches)[0]).toMatchObject({
+      benchmarkPostIds: ["bp-0"],
+      matchedBy: "llm",
+      aiAnalysisSource: "benchmark_posts",
+      aiAnalysis: { overallTopic: "台风梅花登陆浙江" },
+    });
+
+    const cached = await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID });
+
+    expect(cached).toMatchObject({ cached: true, overallTopic: "台风梅花登陆浙江" });
+    expect(mocks.generateObject).toHaveBeenCalledTimes(1);
+  });
+
+  it("强制刷新后再查命中缓存，读到的主题概括是刷新之后的", async () => {
+    await seedMyPost();
+    await seedBenchmarkPosts(["台风梅花登陆浙江 沿海多地停课"]);
+    mocks.generateObject.mockImplementation(
+      scriptedModel({
+        [MY_TITLE]: { matched: [], overallTopic: "第一次的主题概括" },
+      }),
+    );
+    await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID });
+    mocks.generateObject.mockImplementation(
+      scriptedModel({
+        [MY_TITLE]: { matched: [], overallTopic: "第二次的主题概括" },
+      }),
+    );
+    await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID, forceRefresh: true });
+
+    const cached = await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID });
+
+    expect(cached).toMatchObject({ cached: true, overallTopic: "第二次的主题概括" });
+    expect(mocks.generateObject).toHaveBeenCalledTimes(2);
+  });
+
+  it("重新匹配只替换主题概括，同一列里已经保存的多维度分析保持不变", async () => {
+    await seedMyPost();
+    await seedBenchmarkPosts(["台风梅花登陆浙江 沿海多地停课"]);
+    // 对比分析页把多维度分析写进 aiAnalysis 这一列，和主题概括共用
+    const dimensions = {
+      overallScore: 82,
+      overallVerdict: "选题及时，细节充分",
+      topicDimension: { score: 80, summary: "紧扣事件", strengths: ["时效快"], weaknesses: [], suggestions: [] },
+      keyInsights: ["洞察一"],
+    };
+    const radarData = [{ dimension: "选题", score: 80 }];
+    await current().seed(topicMatches, {
+      organizationId: ORG_ID,
+      myPostId: MY_POST_ID,
+      benchmarkPostIds: [],
+      matchCount: 0,
+      aiAnalysis: { ...dimensions, overallTopic: "第一次的主题概括" },
+      radarData,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    mocks.generateObject.mockImplementation(
+      scriptedModel({
+        [MY_TITLE]: { matched: [], overallTopic: "第二次的主题概括" },
+      }),
+    );
+
+    await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID, forceRefresh: true });
+
+    const [row] = current().rows(topicMatches);
+    // 严格相等：多维度分析各字段原样保留，主题概括换成这一次的
+    expect(row.aiAnalysis).toEqual({ ...dimensions, overallTopic: "第二次的主题概括" });
+    expect(row.radarData).toEqual(radarData);
+  });
+
+  it("已有记录的分析为空或者不是一个对象时，重新匹配写入的分析只有主题概括一项", async () => {
+    for (const stored of [null, ["不是对象"], "一段文字"]) {
+      current().clear();
+      await seedMyPost();
+      await seedBenchmarkPosts(["台风梅花登陆浙江 沿海多地停课"]);
+      await current().seed(topicMatches, {
+        organizationId: ORG_ID,
+        myPostId: MY_POST_ID,
+        benchmarkPostIds: [],
+        matchCount: 0,
+        aiAnalysis: stored,
+        expiresAt: new Date(Date.now() - 3_600_000),
+      });
+      mocks.generateObject.mockImplementation(
+        scriptedModel({
+          [MY_TITLE]: { matched: [], overallTopic: "台风梅花登陆浙江" },
+        }),
+      );
+
+      await findSameTopicMatches({ orgId: ORG_ID, myPostId: MY_POST_ID });
+
+      // 严格相等：数组或字符串里的内容不能被当成字段带进分析里
+      expect(
+        current().rows(topicMatches)[0]?.aiAnalysis,
+        `已有的分析是 ${JSON.stringify(stored)} 时`,
+      ).toEqual({ overallTopic: "台风梅花登陆浙江" });
+    }
+  });
+
   it("强制刷新时忽略还没过期的缓存，并更新同一条记录而不是新增一条", async () => {
     await seedMyPost();
     await seedBenchmarkPosts(["台风梅花登陆浙江 沿海多地停课"]);
@@ -285,14 +411,13 @@ describe("findSameTopicMatches：匹配结果的缓存", () => {
     expect(mocks.generateObject).toHaveBeenCalledTimes(2);
     const rows = current().rows(topicMatches);
     expect(rows).toHaveLength(1);
-    // 这里不断言 aiAnalysis：现有实现重新匹配时不更新这一列（见 find-matches.ts 的
-    // onConflictDoUpdate），缓存里读到的主题概括仍是上一次的。测试记录里把它列为待修问题。
     expect(rows[0]).toMatchObject({
       id: firstRow.id,
       createdAt: firstRow.createdAt,
       benchmarkPostIds: [],
       matchCount: 0,
       matchedReasons: [],
+      aiAnalysis: { overallTopic: "第二次的主题概括" },
       aiAnalysisAt: expect.any(Date),
     });
     expect((rows[0].updatedAt as Date).getTime()).toBeGreaterThanOrEqual((firstRow.updatedAt as Date).getTime());
