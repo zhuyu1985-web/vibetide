@@ -12,7 +12,7 @@
       "category": "workflow",
       "question": "工作流跑到一半失败了,数据会回滚吗?",
       "answer": "默认**不会**自动回滚。失败的 step 状态变为 `failed`,后续依赖步骤变为 `skipped`,你需要在任务详情页手动修复后重试。\n\n重试时会从失败的 step 重新开始,前面已完成的 step 输出会被复用,不会重复执行。",
-      "relatedDocs": ["/help/workflows/retry-state-machine"],
+      "relatedDocs": [],
       "popular": true,
       "updatedAt": "2026-05-31"
     },
@@ -29,7 +29,7 @@
       "category": "workflow",
       "question": "工作流执行很慢怎么排查?",
       "answer": "先在 mission 详情页打开 **执行时间线**,定位耗时最长的 step。常见原因包括:\n\n1. **LLM 节点**遇到长正文,可尝试拆分 prompt 或降低 `maxOutputTokens`\n2. **采集节点**等待外部接口,看是否命中限流\n3. **依赖关系**串行过深,可在编辑器里把无依赖的 step 改成并行\n\n若整体卡住 > 5 分钟,系统会自动判定为 stuck 并触发清理。",
-      "relatedDocs": ["/help/workflows/mission-monitoring", "/help/workflows/common-failures"],
+      "relatedDocs": [],
       "popular": true,
       "updatedAt": "2026-05-31"
     },
@@ -47,7 +47,7 @@
       "category": "employee",
       "question": "AI 员工的技能是怎么管理的?",
       "answer": "每个 AI 员工可以绑定多个技能(skill),通过 `/skills` 页面管理。技能本质是封装的 prompt + 工具调用模板,员工通过技能完成具体任务。\n\n员工执行任务时,系统会按 **熟练度(proficiency)** 排序备选技能,完成后还会自动回写经验值。",
-      "relatedDocs": ["/help/ai-employees/skills", "/help/ai-employees/proficiency-and-stats"],
+      "relatedDocs": ["/help/ai-employees/skills"],
       "popular": true,
       "updatedAt": "2026-05-31"
     },
@@ -56,7 +56,7 @@
       "category": "employee",
       "question": "员工记忆机制如何工作?",
       "answer": "员工在对话 / 任务执行中会自动生成 **记忆** 条目(类似经验总结),后续相似任务会自动调用 top-10 最相关记忆作为上下文,实现 \"越用越聪明\"。\n\n你也可以在员工详情页手动添加 / 编辑 / 删除记忆,让员工快速对齐新规范。",
-      "relatedDocs": ["/help/ai-employees/memories"],
+      "relatedDocs": [],
       "updatedAt": "2026-05-31"
     },
     {
@@ -73,7 +73,7 @@
       "category": "employee",
       "question": "怎么把知识库绑定给某个员工?",
       "answer": "进入 `/knowledge-bases` 选择一个知识库 → **绑定员工** tab → 勾选要使用的 AI 员工 → 保存。\n\n绑定后,员工在执行任务时会自动注入 `kb_search` 工具,优先从你的知识库检索答案。注意:知识库需先完成向量化(状态 `done`)才能被检索。",
-      "relatedDocs": ["/help/ai-employees/knowledge-bindings", "/help/media-assets/knowledge-base"],
+      "relatedDocs": [],
       "updatedAt": "2026-05-31"
     },
     {
@@ -90,7 +90,7 @@
       "category": "creation",
       "question": "漏题筛查怎么用?",
       "answer": "漏题筛查会把你的稿件库与对标媒体(同题对比里设置的友媒)做交叉比对,标出 **同行报了但你没报** 的话题。\n\n打开 `/creation/missing-topic`,选时间窗口(默认近 7 天)与对标媒体,系统会列出漏题清单,每条可一键发起 \"补稿\" 工作流。",
-      "relatedDocs": ["/help/creation/missing-topic", "/help/creation/topic-compare"],
+      "relatedDocs": [],
       "updatedAt": "2026-05-31"
     },
     {
@@ -98,7 +98,7 @@
       "category": "creation",
       "question": "超级创作和普通写稿有什么区别?",
       "answer": "**普通写稿**:单一员工跑一次 prompt,生成一篇稿子。\n\n**超级创作**:多员工协作的工作流——小策出选题大纲 → 小子写正文 → 小文润色 → 小审做合规 → 小数加数据要点。整个过程透明可追溯,中间稿件可被你随时介入修改。",
-      "relatedDocs": ["/help/creation/super-creation"],
+      "relatedDocs": [],
       "popular": true,
       "updatedAt": "2026-05-31"
     },
@@ -107,7 +107,7 @@
       "category": "creation",
       "question": "短视频工厂支持哪些格式输出?",
       "answer": "短视频工厂当前支持:\n\n- **横屏 16:9**:适配视频号 / B 站 / 抖音横版\n- **竖屏 9:16**:适配抖音 / 快手 / 视频号竖版\n- **方屏 1:1**:适配微博 / 小红书 feed\n\n所有视频默认 1080p、MP4 容器、H.264 编码。导出时可批量生成多比例版本。",
-      "relatedDocs": ["/help/creation/video-factory"],
+      "relatedDocs": [],
       "updatedAt": "2026-05-31"
     },
     {
@@ -115,7 +115,7 @@
       "category": "data-collection",
       "question": "采集失败的常见原因有哪些?",
       "answer": "TOP 5 失败原因:\n\n1. **源站反爬升级**:UA / Cookie 失效,需在 `/data-collection/source-config` 更新\n2. **限流**:相同 IP 触发频控,可在采集源配置里加 `延迟 / 并发` 限制\n3. **接口下线**:第三方接口路径变更,系统会标红\n4. **环境变量缺失**:`BOCHA_API_KEY` / `JINA_API_KEY` 未配置\n5. **正文解析失败**:页面结构异常,可手动切换到 Jina Reader 二次抓取",
-      "relatedDocs": ["/help/data-collection/source-config", "/help/data-collection/monitoring-panel"],
+      "relatedDocs": ["/help/data-collection/source-config"],
       "popular": true,
       "updatedAt": "2026-05-31"
     },
@@ -124,7 +124,7 @@
       "category": "data-collection",
       "question": "主题监测和热点发现有什么区别?",
       "answer": "**热点发现**:被动聚合全网热榜,看 \"现在大家在聊什么\"。\n\n**主题监测**:主动盯一个或多个关键词 / 实体,7×24h 跑爬虫,一有新内容就入库并打标签。适合舆情跟踪、长期选题积累。\n\n两者数据可串联——热点发现命中的话题可直接 \"加入主题监测\" 长期追踪。",
-      "relatedDocs": ["/help/data-collection/topic-monitoring", "/help/creation/inspiration"],
+      "relatedDocs": ["/help/creation/inspiration"],
       "updatedAt": "2026-05-31"
     },
     {
@@ -132,7 +132,7 @@
       "category": "data-collection",
       "question": "研究报告是自动生成的吗?",
       "answer": "对。在 `/data-collection/research-report` 选时间窗口 + 主题 + 输出模板,系统会调用 LLM 把这段时间的采集数据汇总成结构化报告(摘要、数据趋势、典型样本、结论建议),支持导出 Word / PDF。\n\n一次生成约耗 30-90 秒,期间页面会显示进度条。",
-      "relatedDocs": ["/help/data-collection/research-report"],
+      "relatedDocs": [],
       "updatedAt": "2026-05-31"
     },
     {
@@ -140,7 +140,7 @@
       "category": "data-collection",
       "question": "内容池里数据保存多久?",
       "answer": "默认保留 **180 天**,过期自动归档。如需更长保留期(如做长期研究),可在 `/data-collection/content-pool` 把单条 \"加星标\",星标内容**永不过期**。\n\n也可以批量导出 CSV / Excel,落本地存档。",
-      "relatedDocs": ["/help/data-collection/content-pool"],
+      "relatedDocs": [],
       "popular": true,
       "updatedAt": "2026-05-31"
     },
@@ -166,7 +166,7 @@
       "category": "billing",
       "question": "怎么导出操作审计日志?",
       "answer": "进入 **系统管理 → 组织设置 → 审计日志** tab,选择时间窗口与操作类型(登录 / 任务启动 / 数据变更等),点 **导出 CSV** 即可。\n\n日志保留 90 天,如需更长保留期可在组织高级设置里调整(需超级管理员权限)。",
-      "relatedDocs": ["/help/admin/organizations"],
+      "relatedDocs": [],
       "updatedAt": "2026-05-31"
     },
     {
