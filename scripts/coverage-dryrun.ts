@@ -190,7 +190,7 @@ async function main() {
   console.log(`\n  总匹配的 outlet_id 数: ${allMatchedOutletIds.size}`);
 
   const outletIdArr = Array.from(allMatchedOutletIds);
-  let itemsTotal = 0; let itemsByOutlet: Record<string, number> = {};
+  let itemsTotal = 0; const itemsByOutlet: Record<string, number> = {};
   if (outletIdArr.length > 0) {
     const rows = await db.execute(sql`
       SELECT ci.outlet_id, COUNT(*)::int AS n

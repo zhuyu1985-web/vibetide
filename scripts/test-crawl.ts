@@ -72,7 +72,7 @@ async function main() {
   const platformEntries = Object.entries(TOPHUB_DEFAULT_NODES);
   const allItems: typeof items = [];
   type Items = Awaited<ReturnType<typeof fetchTrendingFromApi>>;
-  let items: Items = [];
+  const items: Items = [];
 
   const results = await Promise.allSettled(
     platformEntries.map(async ([name]) => {
