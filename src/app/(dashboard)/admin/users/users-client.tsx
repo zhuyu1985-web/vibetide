@@ -191,7 +191,7 @@ export default function UsersClient({
     setConfirmAction({
       type: "deactivate",
       title: "停用用户",
-      description: `确定停用用户「${user.displayName}」吗？停用后该用户将无法登录系统。`,
+      description: `确定停用用户「${user.displayName}」吗？停用后该用户将无法登录系统，已经登录的会话会在下一次请求时失效并回到登录页。`,
       onConfirm: async () => {
         await deactivateUser(user.id);
       },
