@@ -277,7 +277,7 @@ export function ItemDetailDrawer({ itemId, onClose, outlets }: ItemDetailDrawerP
                 <section>
                   <h4 className="text-sm font-medium mb-2">正文</h4>
                   <div className="rounded border bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/30 p-3 text-xs text-amber-700 dark:text-amber-300">
-                    本条目无正文数据(adapter 没抓回 content 或 Jina deep-read 失败)。可点上方"原文链接"查看源站。
+                    本条目无正文数据(adapter 没抓回 content 或 Jina deep-read 失败)。可点上方&quot;原文链接&quot;查看源站。
                   </div>
                 </section>
               )}

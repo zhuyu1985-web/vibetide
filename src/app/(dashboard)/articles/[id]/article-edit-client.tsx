@@ -613,7 +613,7 @@ export default function ArticleEditClient({ article, categories, advisors }: Pro
                     <ChevronRight size={14} className="text-gray-400 relative z-10" />
                   </div>
                   <p className="relative z-10 text-[12px] text-gray-500 dark:text-gray-400 mt-1.5">
-                    用 3 个问题带你把文章读"透"。
+                    用 3 个问题带你把文章读&quot;透&quot;。
                   </p>
                 </div>
 
