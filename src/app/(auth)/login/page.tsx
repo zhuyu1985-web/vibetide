@@ -47,6 +47,9 @@ function LoginPageContent() {
     if (searchParams.get("error") === "sso_failed") {
       setError("免登失败，请使用手机号或邮箱密码登录");
     }
+    if (searchParams.get("error") === "sso_disabled") {
+      setError("该账号已停用，请联系管理员");
+    }
   }, [searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
