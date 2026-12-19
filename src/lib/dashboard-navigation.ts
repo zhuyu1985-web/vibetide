@@ -20,6 +20,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import { MENU_PERMISSION_MAP, PERMISSIONS } from "@/lib/rbac-constants";
 
 export interface DashboardSubItem {
   label: string;
@@ -95,4 +96,61 @@ export function flattenDashboardNavLabels(): string[] {
     item.label,
     ...(item.children?.map((child) => child.label) ?? []),
   ]);
+}
+
+/** 侧边栏底部“设置”按钮（系统管理菜单）要求的权限，有其中任意一项才显示这个按钮 */
+export const ADMIN_MENU_PERMISSIONS: readonly string[] = [
+  PERMISSIONS.SYSTEM_MANAGE_USERS,
+  PERMISSIONS.SYSTEM_MANAGE_ORGS,
+  PERMISSIONS.SYSTEM_MANAGE_ROLES,
+];
+
+/**
+ * 侧边栏里一个地址的入口是否显示。
+ *
+ * 没有配菜单权限的入口（不在 MENU_PERMISSION_MAP 里），任何登录的账号都看得到。
+ * 配了的，账号的权限列表里要有这一项。
+ *
+ * 权限列表为空表示这个账号没有角色，或者权限资料没有读出来。这时只看得到前一种入口，
+ * 不再按“有全部权限”处理。
+ */
+export function canSeeNavItem(
+  permissions: readonly string[],
+  href: string,
+): boolean {
+  const required = MENU_PERMISSION_MAP[href];
+  return required === undefined || permissions.includes(required);
+}
+
+/** 侧边栏底部的“设置”按钮是否显示 */
+export function canOpenAdminMenu(permissions: readonly string[]): boolean {
+  return ADMIN_MENU_PERMISSIONS.some((permission) =>
+    permissions.includes(permission),
+  );
+}
+
+/**
+ * 按权限过滤后的导航项。分组里一个子项都看不到时，整个分组不显示。
+ * 返回的是新对象，不会改动传入的 DASHBOARD_NAV_ITEMS。
+ */
+export function filterVisibleNavItems(
+  items: readonly DashboardNavItem[],
+  permissions: readonly string[],
+): DashboardNavItem[] {
+  return items
+    .map((item) =>
+      item.children
+        ? {
+            ...item,
+            children: item.children.filter((child) =>
+              canSeeNavItem(permissions, child.href),
+            ),
+          }
+        : item,
+    )
+    .filter((item) =>
+      item.children
+        ? item.children.length > 0
+        : canSeeNavItem(permissions, item.href),
+    );
 }
