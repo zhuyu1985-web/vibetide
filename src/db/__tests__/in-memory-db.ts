@@ -15,7 +15,7 @@
  *   - 插入时按 Drizzle schema 里声明的唯一索引、唯一约束、主键拦截重复，
  *     抛出与线上相同的错误形状（DrizzleQueryError，PostgresError 在 .cause 上，
  *     code = 23505）。带 where 的部分索引按同样的条件判断是否参与约束。
- *   - insert / update / select（innerJoin、where、orderBy、groupBy、limit）/
+ *   - insert / update / delete / select（innerJoin、where、orderBy、groupBy、limit）/
  *     onConflictDoUpdate / onConflictDoNothing / returning，以及
  *     db.query.<表>.findFirst / findMany。
  *
@@ -24,6 +24,8 @@
  *   - 排序规则（字符串按 UTF-16 码元序，不是 PostgreSQL 的 collation）；
  *   - 比较 jsonb 列、SQL 片段作为列值写入、select 里 count(*) 以外的表达式。
  *   遇到这些情况会直接抛错，不会悄悄给出错误结果。
+ *   唯一约束只在插入时检查，update 把某一行改成与别的行相同的键时不会报错，
+ *   需要这种检查的用例自己在 update 之后断言键没有重复。
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -670,6 +672,11 @@ interface UpdateState {
   returning?: unknown;
 }
 
+interface DeleteState {
+  where?: SQL;
+  returning?: unknown;
+}
+
 interface RqbConfig {
   where?: SQL;
   columns?: PlainRow;
@@ -1016,6 +1023,18 @@ export function createInMemoryDb(): InMemoryDb {
     return returningRows(table, matched, state.returning);
   };
 
+  const runDelete = (state: DeleteState, table: Table): PlainRow[] => {
+    const store = rowsOf(table);
+    const removed: Row[] = [];
+    for (let index = store.length - 1; index >= 0; index -= 1) {
+      const row = store[index];
+      if (state.where && !truthy(state.where, ctxOf(table, row))) continue;
+      store.splice(index, 1);
+      removed.unshift(row);
+    }
+    return returningRows(table, removed, state.returning);
+  };
+
   const rqbRows = (table: Table, config: RqbConfig): PlainRow[] => {
     if (config.with) unsupported("关系查询里的 with");
     let ctxs = rowsOf(table).map((row) => ctxOf(table, row));
@@ -1129,6 +1148,20 @@ export function createInMemoryDb(): InMemoryDb {
         },
       };
       return awaitable(builder, () => runUpdate(state, table));
+    },
+    delete: (table: Table) => {
+      const state: DeleteState = {};
+      const builder = {
+        where: (condition: SQL) => {
+          state.where = condition;
+          return builder;
+        },
+        returning: (projection?: unknown) => {
+          state.returning = projection;
+          return builder;
+        },
+      };
+      return awaitable(builder, () => runDelete(state, table));
     },
     query: queryApi,
   };

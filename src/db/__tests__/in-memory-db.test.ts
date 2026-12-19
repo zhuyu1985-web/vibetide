@@ -325,4 +325,36 @@ describe("内存表替身：写入与读取", () => {
     expect(latest?.title).toBe("改过的");
     expect(await db.query.myPosts.findFirst({ where: eq(myPosts.id, "missing") })).toBeUndefined();
   });
+
+  it("delete 只删满足条件的行，returning 返回删掉的行", async () => {
+    await current().seed(
+      myPosts,
+      { id: "p-1", organizationId: "org1", title: "一", publishedAt: day(0) },
+      { id: "p-2", organizationId: "org1", title: "二", publishedAt: day(1) },
+      { id: "p-3", organizationId: "org2", title: "二", publishedAt: day(1) },
+    );
+
+    const removed = await db
+      .delete(myPosts)
+      .where(and(eq(myPosts.organizationId, "org1"), eq(myPosts.title, "二")))
+      .returning({ id: myPosts.id, title: myPosts.title });
+
+    expect(removed).toEqual([{ id: "p-2", title: "二" }]);
+    expect(current().rows(myPosts).map((row) => row.id)).toEqual(["p-1", "p-3"]);
+  });
+
+  it("delete 没有符合条件的行时返回空数组；不带 where 时删掉全部行", async () => {
+    await current().seed(
+      myPosts,
+      { id: "p-1", organizationId: "org1", title: "一" },
+      { id: "p-2", organizationId: "org1", title: "二" },
+    );
+
+    const missed = await db.delete(myPosts).where(eq(myPosts.id, "missing")).returning({ id: myPosts.id });
+    expect(missed).toEqual([]);
+    expect(current().rows(myPosts)).toHaveLength(2);
+
+    await db.delete(myPosts);
+    expect(current().rows(myPosts)).toEqual([]);
+  });
 });
