@@ -48,33 +48,51 @@ export interface InputFieldsEditorProps {
   onChange: (fields: InputFieldDef[]) => void;
 }
 
-export function InputFieldsEditor({ value, onChange }: InputFieldsEditorProps) {
-  // Stable per-row keys. Using `key={index}` caused React to reuse the same
-  // DOM node (with its browser-level input state like IME composition /
-  // autofill) across *different* field rows when users added/removed/reordered
-  // fields — producing the "edit field 2, field 1 changes" symptom. We keep a
-  // ref-based id array that's mutated in lockstep with `value` so each row
-  // keeps its own identity across renders even when the parent passes in a
-  // fresh array reference on every change.
-  const idsRef = React.useRef<string[]>([]);
-  if (idsRef.current.length !== value.length) {
-    // Grow / shrink to match current length. New slots get fresh UUIDs.
-    while (idsRef.current.length < value.length) {
-      idsRef.current.push(
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `field-${Math.random().toString(36).slice(2)}-${idsRef.current.length}`,
-      );
-    }
-    idsRef.current.length = value.length;
+/**
+ * 每一行一个稳定的 key。
+ * 用 `key={index}` 的话，增删、上下移动行之后 React 会把同一个 DOM 节点（连同浏览器里的
+ * 输入法合成状态、自动填充）复用给另一行，出现“改第 2 行、第 1 行跟着变”的现象。
+ *
+ * key 只需要在同一个列表里唯一，所以用递增的序号，不用随机数（渲染期间不能调随机函数）。
+ * keys 和行的数量保持一致，`seq` 是已经发出去的最大序号。
+ */
+interface RowKeys {
+  keys: string[];
+  seq: number;
+}
+
+const EMPTY_ROW_KEYS: RowKeys = { keys: [], seq: 0 };
+
+/**
+ * 把 `rowKeys` 调整成 `count` 行。行数没变就原样返回（引用不变）；
+ * 调用方整体换了一批行时，多出来的从末尾去掉，不够的接着上次的序号往后编。
+ */
+function fitRowKeys(rowKeys: RowKeys, count: number, prefix: string): RowKeys {
+  if (rowKeys.keys.length === count) return rowKeys;
+  const keys = rowKeys.keys.slice(0, count);
+  let seq = rowKeys.seq;
+  while (keys.length < count) {
+    seq += 1;
+    keys.push(`${prefix}-${seq}`);
   }
+  return { keys, seq };
+}
+
+export function InputFieldsEditor({ value, onChange }: InputFieldsEditorProps) {
+  const [rowKeys, setRowKeys] = React.useState<RowKeys>(EMPTY_ROW_KEYS);
+  // 行数变了就在渲染期间把 keys 调整到和行数一致，这次的渲染直接用调整后的 keys
+  const fieldKeys = fitRowKeys(rowKeys, value.length, "field");
+  if (fieldKeys !== rowKeys) setRowKeys(fieldKeys);
 
   function patch(i: number, patchObj: Partial<InputFieldDef>) {
     const next = value.map((f, idx) => (idx === i ? { ...f, ...patchObj } : f));
     onChange(next);
   }
   function remove(i: number) {
-    idsRef.current.splice(i, 1);
+    setRowKeys((prev) => ({
+      ...prev,
+      keys: prev.keys.filter((_, idx) => idx !== i),
+    }));
     onChange(value.filter((_, idx) => idx !== i));
   }
   function move(i: number, delta: -1 | 1) {
@@ -82,9 +100,13 @@ export function InputFieldsEditor({ value, onChange }: InputFieldsEditorProps) {
     if (j < 0 || j >= value.length) return;
     const next = [...value];
     [next[i], next[j]] = [next[j], next[i]];
-    // Keep ids aligned with their rows so each row preserves its identity
+    // Keep keys aligned with their rows so each row preserves its identity
     // (and DOM state) after the swap.
-    [idsRef.current[i], idsRef.current[j]] = [idsRef.current[j], idsRef.current[i]];
+    setRowKeys((prev) => {
+      const keys = [...prev.keys];
+      [keys[i], keys[j]] = [keys[j], keys[i]];
+      return { ...prev, keys };
+    });
     onChange(next);
   }
   function add() {
@@ -109,7 +131,7 @@ export function InputFieldsEditor({ value, onChange }: InputFieldsEditorProps) {
         <div className="space-y-3">
           {value.map((f, i) => (
             <FieldRow
-              key={idsRef.current[i]}
+              key={fieldKeys.keys[i]}
               field={f}
               onPatch={(p) => patch(i, p)}
               onRemove={() => remove(i)}
@@ -384,17 +406,9 @@ function OptionsEditor({
   const normalized = options.map(normalizeFieldOption);
   // Same stable-key strategy as InputFieldsEditor — avoids DOM state bleeding
   // across option rows when users add/remove options.
-  const idsRef = React.useRef<string[]>([]);
-  if (idsRef.current.length !== normalized.length) {
-    while (idsRef.current.length < normalized.length) {
-      idsRef.current.push(
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `opt-${Math.random().toString(36).slice(2)}-${idsRef.current.length}`,
-      );
-    }
-    idsRef.current.length = normalized.length;
-  }
+  const [rowKeys, setRowKeys] = React.useState<RowKeys>(EMPTY_ROW_KEYS);
+  const optionKeys = fitRowKeys(rowKeys, normalized.length, "option");
+  if (optionKeys !== rowKeys) setRowKeys(optionKeys);
 
   function patch(i: number, patchObj: Partial<{ value: string; label: string }>) {
     const next = [...normalized];
@@ -402,7 +416,10 @@ function OptionsEditor({
     onChange(next);
   }
   function remove(i: number) {
-    idsRef.current.splice(i, 1);
+    setRowKeys((prev) => ({
+      ...prev,
+      keys: prev.keys.filter((_, idx) => idx !== i),
+    }));
     onChange(normalized.filter((_, idx) => idx !== i));
   }
   function add() {
@@ -419,7 +436,7 @@ function OptionsEditor({
       </div>
       <div className="space-y-2">
         {normalized.map((o, i) => (
-          <div key={idsRef.current[i]} className="grid grid-cols-12 gap-2">
+          <div key={optionKeys.keys[i]} className="grid grid-cols-12 gap-2">
             <Input
               className="col-span-5"
               value={o.value}

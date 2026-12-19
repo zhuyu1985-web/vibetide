@@ -69,6 +69,15 @@ interface ChatMessage {
   timestamp: Date;
 }
 
+// 聊天消息的 id 只用作 React key，用递增的序号就够。不要在这里用 Date.now()：
+// handleChatSend 会被渲染期间创建的事件处理闭包引用，里面的 Date.now() 会被 react-hooks/purity
+// 当成渲染期调用报错。
+let chatMessageSeq = 0;
+
+function nextChatMessageId(prefix: "u" | "a"): string {
+  return `${prefix}-${++chatMessageSeq}`;
+}
+
 export default function ArticleEditClient({ article, categories, advisors }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -141,14 +150,14 @@ export default function ArticleEditClient({ article, categories, advisors }: Pro
     const text = prompt || chatInput.trim();
     if (!text) return;
 
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text, timestamp: new Date() };
+    const userMsg: ChatMessage = { id: nextChatMessageId("u"), role: "user", content: text, timestamp: new Date() };
     setChatMessages((prev) => [...prev, userMsg]);
     setChatInput("");
     setChatLoading(true);
 
     // Simulate AI response delay
     setTimeout(() => {
-      const aiMsg: ChatMessage = { id: `a-${Date.now()}`, role: "ai", content: generateAIResponse(text), timestamp: new Date() };
+      const aiMsg: ChatMessage = { id: nextChatMessageId("a"), role: "ai", content: generateAIResponse(text), timestamp: new Date() };
       setChatMessages((prev) => [...prev, aiMsg]);
       setChatLoading(false);
     }, 800);

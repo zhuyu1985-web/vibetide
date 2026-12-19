@@ -1,6 +1,8 @@
 /** 会话与 SSO cookie 的共享选项（set/delete 必须一致才能清掉） */
 
-export function useSecureCookie(): boolean {
+// 这个函数只读环境变量，不是 React hook。名字不能以 use 开头，
+// 否则 react-hooks/rules-of-hooks 会把下面 getHostCookieBaseOptions 里的调用当成在普通函数里调 hook。
+export function shouldUseSecureCookie(): boolean {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (siteUrl) {
     try {
@@ -45,7 +47,7 @@ export type HostCookieOptions = {
 
 export function getHostCookieBaseOptions(): HostCookieOptions {
   return {
-    secure: useSecureCookie(),
+    secure: shouldUseSecureCookie(),
     sameSite: "lax",
     path: "/",
   };
