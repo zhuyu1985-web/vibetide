@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Send, AtSign } from "lucide-react";
@@ -40,10 +40,15 @@ export function EmployeeInputBar({ teamId }: EmployeeInputBarProps) {
     );
   }, [employees, mentionQuery]);
 
-  // Reset selected index when filtered list changes
-  useEffect(() => {
+  // Reset selected index when filtered list changes.
+  // 在渲染期间比较这次的候选数量和上一次的，变了就把选中项归零。
+  const [prevFilteredCount, setPrevFilteredCount] = useState(
+    filteredEmployees.length,
+  );
+  if (filteredEmployees.length !== prevFilteredCount) {
+    setPrevFilteredCount(filteredEmployees.length);
     setSelectedIndex(0);
-  }, [filteredEmployees.length]);
+  }
 
   // Detect @mention while typing
   const handleInputChange = useCallback(
@@ -93,6 +98,15 @@ export function EmployeeInputBar({ teamId }: EmployeeInputBarProps) {
     [input]
   );
 
+  const handleSend = useCallback(async () => {
+    // TODO: re-implement with mission message system
+    if (!input.trim() || !teamId) return;
+    setInput("");
+    setShowMention(false);
+    setMentionQuery("");
+    router.refresh();
+  }, [input, teamId, router]);
+
   // Keyboard navigation in mention dropdown
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -129,17 +143,8 @@ export function EmployeeInputBar({ teamId }: EmployeeInputBarProps) {
         handleSend();
       }
     },
-    [showMention, filteredEmployees, selectedIndex, insertMention]
+    [showMention, filteredEmployees, selectedIndex, insertMention, handleSend]
   );
-
-  async function handleSend() {
-    // TODO: re-implement with mission message system
-    if (!input.trim() || !teamId) return;
-    setInput("");
-    setShowMention(false);
-    setMentionQuery("");
-    router.refresh();
-  }
 
   return (
     <div className="relative">

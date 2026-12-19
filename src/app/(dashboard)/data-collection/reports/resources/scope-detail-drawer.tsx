@@ -41,10 +41,17 @@ export function ScopeDetailDrawer({ scopeId, onClose }: Props) {
   const [detail, setDetail] = useState<MediaScopeDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // 换了名单时先清掉上一个的详情并回到“加载中”，详情由下面的请求写入。
+  // 在渲染期间比较这次的 scopeId 和上一次的；放在 effect 里的话会先按旧详情渲染一帧。
+  const [prevScopeId, setPrevScopeId] = useState(scopeId);
+  if (scopeId !== prevScopeId) {
+    setPrevScopeId(scopeId);
+    setDetail(null);
+    setLoading(true);
+  }
+
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setDetail(null);
     getMediaScopeDetail(scopeId)
       .then((d) => {
         if (!cancelled) {

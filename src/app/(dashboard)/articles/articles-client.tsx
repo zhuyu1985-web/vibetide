@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useTransition } from "react";
+import { useState, useMemo, useTransition } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { PermissionGate } from "@/components/shared/permission-gate";
@@ -122,12 +122,60 @@ const thumbConfig: Record<string, { bg: string; darkBg: string; iconColor: strin
   h5: { bg: "bg-pink-50", darkBg: "dark:bg-pink-950/30", iconColor: "text-pink-400" },
 };
 
-const ThumbIcon: Record<string, typeof FileText> = {
+  const ThumbIcon: Record<string, typeof FileText> = {
   article: ImageIcon,
   video: Video,
   audio: Headphones,
   h5: Code2,
 };
+
+/* ── 左侧栏的一行（图标 + 文字 + 数量） ── */
+function SidebarItem({
+  icon: Icon,
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  icon: typeof Inbox;
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "relative w-full flex items-center gap-2.5 px-3 py-[7px] rounded-lg text-[13px] transition-all",
+        active
+          ? cn(
+              // 半透明玻璃效果：白色 60% 透明 + 内阴影 + 蓝色 ring
+              "bg-white/65 dark:bg-white/8 backdrop-blur-md",
+              "shadow-[0_1px_3px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.7)]",
+              "dark:shadow-[0_1px_3px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.05)]",
+              "ring-1 ring-blue-400/25 dark:ring-blue-400/30",
+              "text-blue-600 dark:text-blue-400 font-medium"
+            )
+          : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5"
+      )}
+    >
+      <Icon
+        size={16}
+        className={active ? "text-blue-500 dark:text-blue-400" : "text-gray-400 dark:text-gray-500"}
+      />
+      <span className="flex-1 text-left truncate">{label}</span>
+      <span
+        className={cn(
+          "text-xs tabular-nums",
+          active ? "text-blue-500 dark:text-blue-400" : "text-gray-400 dark:text-gray-500"
+        )}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
 
 export default function ArticlesClient({ articles, stats, categories }: Props) {
   const [search, setSearch] = useState("");
@@ -148,10 +196,23 @@ export default function ArticlesClient({ articles, stats, categories }: Props) {
   const [moveDropdownOpen, setMoveDropdownOpen] = useState(false);
   const [batchPending, startBatchTransition] = useTransition();
 
-  // 切换筛选条件时清空选择，避免误操作 / 隐藏项被批量处理
-  useEffect(() => {
+  // 切换筛选条件时清空选择，避免误操作 / 隐藏项被批量处理。
+  // 在渲染期间比较这次的筛选条件和上一次的，变了就清空；不要用 effect 做，那样会先按旧的选择渲染一帧。
+  const [prevFilter, setPrevFilter] = useState({
+    activeStatus,
+    activeCategory,
+    activeMediaType,
+    search,
+  });
+  if (
+    activeStatus !== prevFilter.activeStatus ||
+    activeCategory !== prevFilter.activeCategory ||
+    activeMediaType !== prevFilter.activeMediaType ||
+    search !== prevFilter.search
+  ) {
+    setPrevFilter({ activeStatus, activeCategory, activeMediaType, search });
     setSelectedIds(new Set());
-  }, [activeStatus, activeCategory, activeMediaType, search]);
+  }
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -205,52 +266,6 @@ export default function ArticlesClient({ articles, stats, categories }: Props) {
     }
     return "全部稿件";
   }, [activeStatus, activeCategory, activeMediaType, categories]);
-
-  /* Sidebar item renderer */
-  const SidebarItem = ({
-    icon: Icon,
-    label,
-    count,
-    active,
-    onClick,
-  }: {
-    icon: typeof Inbox;
-    label: string;
-    count: number;
-    active: boolean;
-    onClick: () => void;
-  }) => (
-    <button
-      onClick={onClick}
-      className={cn(
-        "relative w-full flex items-center gap-2.5 px-3 py-[7px] rounded-lg text-[13px] transition-all",
-        active
-          ? cn(
-              // 半透明玻璃效果：白色 60% 透明 + 内阴影 + 蓝色 ring
-              "bg-white/65 dark:bg-white/8 backdrop-blur-md",
-              "shadow-[0_1px_3px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.7)]",
-              "dark:shadow-[0_1px_3px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.05)]",
-              "ring-1 ring-blue-400/25 dark:ring-blue-400/30",
-              "text-blue-600 dark:text-blue-400 font-medium"
-            )
-          : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5"
-      )}
-    >
-      <Icon
-        size={16}
-        className={active ? "text-blue-500 dark:text-blue-400" : "text-gray-400 dark:text-gray-500"}
-      />
-      <span className="flex-1 text-left truncate">{label}</span>
-      <span
-        className={cn(
-          "text-xs tabular-nums",
-          active ? "text-blue-500 dark:text-blue-400" : "text-gray-400 dark:text-gray-500"
-        )}
-      >
-        {count}
-      </span>
-    </button>
-  );
 
   return (
     <div className="flex h-[calc(100vh-64px)] -m-6">

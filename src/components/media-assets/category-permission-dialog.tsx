@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Shield, UserRound, Users, Plus, Trash2, Loader2 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
@@ -55,13 +55,17 @@ export function CategoryPermissionDialog({
   const [granteeId, setGranteeId] = useState("");
   const [permType, setPermType] = useState<CategoryPermissionType>("read");
 
-  useEffect(() => {
+  // 关闭时把“添加权限”表单收起并清空，下次打开是初始状态。
+  // 在渲染期间比较这次的 open 和上一次的，变了才清；放在 effect 里的话会先按旧表单渲染一帧。
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
       setAddMode(false);
       setGranteeId("");
       setPermType("read");
     }
-  }, [open]);
+  }
 
   const handleAdd = () => {
     if (!granteeId) return;

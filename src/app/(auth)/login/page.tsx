@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Mail, Lock, Loader2, Phone } from "lucide-react";
@@ -39,15 +39,20 @@ function LoginPageContent() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
+  // 地址栏参数变化时同步提示：带着 logged_out=1（刚退出登录）时清掉旧的报错；
+  // 带着 error=sso_failed（免登失败）时给出提示。
+  // 在渲染期间比较这次的 searchParams 和上一次的；初值是 null，所以首次渲染也会走一遍。
+  const [prevSearchParams, setPrevSearchParams] = useState<
+    ReturnType<typeof useSearchParams> | null
+  >(null);
+  if (searchParams !== prevSearchParams) {
+    setPrevSearchParams(searchParams);
     if (searchParams.get("logged_out") === "1") {
       setError("");
-      return;
-    }
-    if (searchParams.get("error") === "sso_failed") {
+    } else if (searchParams.get("error") === "sso_failed") {
       setError("免登失败，请使用手机号或邮箱密码登录");
     }
-  }, [searchParams]);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

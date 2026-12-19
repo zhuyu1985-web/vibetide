@@ -31,17 +31,30 @@ export function useMissionLive(missionId: string | null): {
     return m;
   }, []);
 
+  // 换了 mission 时先清掉上一个 mission 的详情，有新的 mission 就进入“加载中”。
+  // 在渲染期间比较这次的 missionId 和上一次的；初值用 undefined，这样首次渲染也会走一遍。
+  const [prevMissionId, setPrevMissionId] = useState<string | null | undefined>(
+    undefined,
+  );
+  if (missionId !== prevMissionId) {
+    setPrevMissionId(missionId);
+    setMission(null);
+    if (missionId) setLoading(true);
+  }
+
   useEffect(() => {
     esRef.current?.close();
     esRef.current = null;
-    setMission(null);
     if (!missionId) return;
 
     let cancelled = false;
-    setLoading(true);
-    refetch(missionId).finally(() => {
-      if (!cancelled) setLoading(false);
-    });
+    // 首屏拉一次详情。写 state 放在 then 的回调里：在 effect 里直接调用一个会 setState 的函数
+    // （下面的 refetch），会被 react-hooks/set-state-in-effect 报错。
+    void getCoworkMissionDetail(missionId)
+      .then((m) => setMission(m))
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     const es = new EventSource(`/api/missions/${missionId}/progress`);
     esRef.current = es;

@@ -35,12 +35,23 @@ export function ArticleEditorSheet({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
+  // 打开、或者打开期间换了稿件时，回到“加载中”并清掉上一篇的详情。
+  // 在渲染期间比较这次的“是否打开 + 稿件 id”和上一次的；初值是 null，所以首次渲染也会走一遍。
+  const [loadFor, setLoadFor] = useState<{ open: boolean; articleId: string } | null>(
+    null,
+  );
+  if (!loadFor || loadFor.open !== open || loadFor.articleId !== articleId) {
+    setLoadFor({ open, articleId });
+    if (open) {
+      setLoading(true);
+      setError(false);
+      setBundle(null);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setLoading(true);
-    setError(false);
-    setBundle(null);
     // 单例 store：开 Sheet 前重置上一篇残留的瞬态（编辑器实例 / handlers / 选区）。
     const s = useArticlePageStore.getState();
     s.setEditorInstance(null);

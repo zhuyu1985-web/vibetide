@@ -232,15 +232,16 @@ export function WorkflowSection() {
     [activeStep]
   );
 
-  useEffect(() => {
-    if (!isInView) {
-      // Reset when leaving view so it replays on next scroll-in
-      setActiveStep(-1);
-      return;
-    }
+  // 进入视口时从第 0 步开始播放，离开视口时回到未开始的状态，下次滚进来再播一遍。
+  // 在渲染期间比较这次的 isInView 和上一次的，变了才改步骤；推进动画的定时器放在下面的 effect 里。
+  const [prevInView, setPrevInView] = useState(isInView);
+  if (isInView !== prevInView) {
+    setPrevInView(isInView);
+    setActiveStep(isInView ? 0 : -1);
+  }
 
-    // Activate first step immediately
-    setActiveStep(0);
+  useEffect(() => {
+    if (!isInView) return;
 
     const interval = setInterval(() => {
       setActiveStep((prev) => {
@@ -256,11 +257,11 @@ export function WorkflowSection() {
   }, [isInView]);
 
   // Increment completion key each time pipeline completes for confetti replay
-  useEffect(() => {
-    if (allComplete) {
-      setCompletionKey((k) => k + 1);
-    }
-  }, [allComplete]);
+  const [prevComplete, setPrevComplete] = useState(allComplete);
+  if (allComplete !== prevComplete) {
+    setPrevComplete(allComplete);
+    if (allComplete) setCompletionKey((k) => k + 1);
+  }
 
   return (
     <section ref={sectionRef} className="max-w-6xl mx-auto py-20 px-4">

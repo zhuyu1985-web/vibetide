@@ -56,12 +56,21 @@ export function ItemDetailDrawer({ itemId, onClose, outlets }: ItemDetailDrawerP
   const [selectedOutletId, setSelectedOutletId] = useState<string>("none");
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
+  // 换了条目时同步状态：清空时清掉详情，换成另一条时进入“加载中”，详情由下面的请求写入。
+  // 在渲染期间比较这次的 itemId 和上一次的；放在 effect 里的话会先按旧状态渲染一帧。
+  // 初值用 undefined，这样首次渲染也会走一遍（挂载时就带着 itemId 的话需要进入“加载中”）。
+  const [prevItemId, setPrevItemId] = useState<string | null | undefined>(undefined);
+  if (itemId !== prevItemId) {
+    setPrevItemId(itemId);
     if (!itemId) {
       setDetail(null);
-      return;
+    } else {
+      setLoading(true);
     }
-    setLoading(true);
+  }
+
+  useEffect(() => {
+    if (!itemId) return;
     getCollectionItemDetailAction(itemId)
       .then((d) => {
         setDetail(d);
