@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { reconcileCatalogs } from "../../catalog-sync/reconcile";
+import { reconcileCatalogs, type ReconcileInput } from "../../catalog-sync/reconcile";
 import type { FlatCatalogRow } from "../../catalog-sync/flatten-tree";
+
+type ExistingCatalogRow = ReconcileInput["existing"][number];
 
 function flat(overrides: Partial<FlatCatalogRow>): FlatCatalogRow {
   return {
@@ -11,7 +13,7 @@ function flat(overrides: Partial<FlatCatalogRow>): FlatCatalogRow {
   };
 }
 
-function existing(overrides: Partial<any>): any {
+function existing(overrides: Partial<ExistingCatalogRow>): ExistingCatalogRow {
   return {
     id: "uuid-1",
     cmsCatalogId: 1, appId: 10, siteId: 81, name: "n",
