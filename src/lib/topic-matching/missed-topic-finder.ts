@@ -21,14 +21,14 @@ import { and, eq, gte, ilike, desc, inArray, sql, or, isNull } from "drizzle-orm
  *   5. upsert 到 missed_topics
  */
 
-function normalizeTitle(title: string): string {
+export function normalizeTitle(title: string): string {
   return title
     .replace(/[\s\u3000]+/g, "")
     .replace(/[，。、：；！？（）【】《》""''—\-,.!?()\[\]<>:"]/g, "")
     .slice(0, 40);
 }
 
-function computeFingerprint(orgId: string, title: string): string {
+export function computeFingerprint(orgId: string, title: string): string {
   const normalized = normalizeTitle(title);
   return crypto
     .createHash("md5")

@@ -87,7 +87,7 @@ export async function recallCandidates(params: {
   }));
 }
 
-function extractKeywords(title: string): string[] {
+export function extractKeywords(title: string): string[] {
   if (!title) return [];
   const cleaned = title
     .replace(/[，。、：；！？（）【】《》""''—\-—,.!?()\[\]<>:"]/g, " ")
