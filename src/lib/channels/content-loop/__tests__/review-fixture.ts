@@ -43,12 +43,14 @@ export async function seedReviewer(mem: InMemoryDb) {
 
 /**
  * 作者已经把稿件提交给审核人，正在等结果。
+ *   article 传对象时覆盖被审稿件的字段，传 null 表示被审稿件在稿库里已经不存在；
  *   session 传 null 表示作者的会话记录不存在；
  *   withConfig 传 false 表示作者的渠道配置已经删除。
  */
 export async function seedSubmittedReview(
   mem: InMemoryDb,
   overrides: {
+    article?: Record<string, unknown> | null;
     session?: Record<string, unknown> | null;
     review?: Record<string, unknown>;
     withConfig?: boolean;
@@ -62,13 +64,16 @@ export async function seedSubmittedReview(
       name: "钉钉机器人",
     });
   }
-  await mem.seed(articles, {
-    id: ARTICLE_ID,
-    organizationId: ORG_ID,
-    title: ARTICLE_TITLE,
-    body: "我市今天起新增三条公交专线。",
-    status: "reviewing",
-  });
+  if (overrides.article !== null) {
+    await mem.seed(articles, {
+      id: ARTICLE_ID,
+      organizationId: ORG_ID,
+      title: ARTICLE_TITLE,
+      body: "我市今天起新增三条公交专线。",
+      status: "reviewing",
+      ...overrides.article,
+    });
+  }
   if (overrides.session !== null) {
     await mem.seed(channelSessions, {
       id: SESSION_ID,

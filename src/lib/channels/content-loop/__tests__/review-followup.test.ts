@@ -129,6 +129,172 @@ describe("resolveAndNotify：审核人回复“通过”", () => {
     });
     expectExpiryExtended(before, Date.now());
   });
+
+  it("作者会话里已经是另一篇稿件时被通过：会话阶段置为已通过，当前稿件和中文母稿改回被审稿件，另一篇不受影响", async () => {
+    await current().seed(articles, {
+      id: OTHER_ARTICLE_ID,
+      organizationId: ORG_ID,
+      title: OTHER_ARTICLE_TITLE,
+      body: "三个地铁站的接驳方案。",
+      status: "draft",
+      version: 1,
+    });
+    // 作者在等待审核期间退出流程、另起了一篇
+    await seedSubmittedReview(current(), {
+      session: {
+        scenarioPhase: "drafting",
+        lastArticleId: OTHER_ARTICLE_ID,
+        loopContext: {
+          reviewId: undefined,
+          selectedTopic: { topicId: "topic-2", title: "另一条新闻" },
+          draftArticleId: OTHER_ARTICLE_ID,
+        },
+      },
+    });
+
+    await resolveAndNotify(REVIEW_ID, "approved", undefined, "通过");
+
+    // 发布步骤先读上下文里的中文母稿，再读会话的当前稿件。两处都是被审稿件，发布的才是它
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: "approved",
+      lastArticleId: ARTICLE_ID,
+      loopContext: {
+        reviewId: undefined,
+        selectedTopic: { topicId: "topic-2", title: "另一条新闻" },
+        draftArticleId: ARTICLE_ID,
+      },
+    });
+    expect(articleRow(ARTICLE_ID)).toMatchObject({ status: "approved" });
+    expect(articleRow(OTHER_ARTICLE_ID)).toMatchObject({
+      title: OTHER_ARTICLE_TITLE,
+      status: "draft",
+      version: 1,
+    });
+    expect(sentToAuthor()[0].content).toContain(`你的稿件《${ARTICLE_TITLE}》已通过审核`);
+  });
+});
+
+describe("resolveAndNotify：中文母稿取哪一篇", () => {
+  const MASTER_ID = "article-zh-master";
+  const onOtherArticle = {
+    scenarioPhase: "drafting",
+    lastArticleId: OTHER_ARTICLE_ID,
+    loopContext: { draftArticleId: OTHER_ARTICLE_ID },
+  };
+
+  it.each([
+    ["通过", "approved", "approved"],
+    ["驳回", "rejected", "drafting"],
+  ] as const)("被审稿件是译稿，审核人回复“%s”：当前稿件是译稿，中文母稿是译稿记录的母稿", async (text, decision, phase) => {
+    await current().seed(articles, {
+      id: MASTER_ID,
+      organizationId: ORG_ID,
+      title: ARTICLE_TITLE,
+      status: "draft",
+      language: "zh",
+    });
+    await seedSubmittedReview(current(), {
+      article: { language: "en", translatedFromArticleId: MASTER_ID },
+      session: onOtherArticle,
+    });
+
+    const outcome = await resolveAndNotify(REVIEW_ID, decision, undefined, text);
+
+    expect(outcome).toMatchObject({ ok: true, decision });
+    // 之后说转写时，转写步骤从中文母稿转写，不是把英文稿再翻译一遍
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: phase,
+      lastArticleId: ARTICLE_ID,
+      loopContext: { reviewId: undefined, draftArticleId: MASTER_ID },
+    });
+  });
+
+});
+
+describe("resolveAndNotify：被审稿件已经不在稿库里", () => {
+  const NOTICE = "⚠️ 你提交审核的稿件已经不在稿件库里，无法按审核结果发布或修改。";
+
+  // 会话的当前稿件这一列有外键，指向稿件表，稿件删除时自动置空。写入一个已经不存在的稿件，
+  // 在 PostgreSQL 上会让这次更新失败。内存表不检查外键，下面的用例靠断言“没有写入这个标识”来保证。
+  // 内存表里也不会自动置空，所以用例里直接把当前稿件写成 null。
+  const sessionSnapshot = () => JSON.stringify(sessionRow());
+
+  it.each([
+    ["通过", "approved"],
+    ["驳回", "rejected"],
+  ] as const)("会话还在等这次审核，审核人回复“%s”：回到写稿阶段，当前稿件保持为空，作者收到说明", async (text, decision) => {
+    await seedSubmittedReview(current(), {
+      article: null,
+      session: { lastArticleId: null, loopContext: { reviewId: REVIEW_ID, selectedTopic: SELECTED_TOPIC } },
+    });
+    const before = Date.now();
+
+    const outcome = await resolveAndNotify(REVIEW_ID, decision, undefined, text);
+
+    expect(outcome).toMatchObject({ ok: true, decision, articleTitle: "稿件" });
+    expect(reviewRow()).toMatchObject({ status: decision, decision });
+    expect(sentToAuthor()).toEqual([
+      expect.objectContaining({ chatId: "chat-1", title: "审核结果", content: NOTICE }),
+    ]);
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: "drafting",
+      lastArticleId: null,
+      loopContext: { reviewId: undefined, selectedTopic: SELECTED_TOPIC },
+    });
+    expect((sessionRow().loopContext as { draftArticleId?: string }).draftArticleId).toBeUndefined();
+    expectExpiryExtended(before, Date.now());
+  });
+
+  it("作者已经另起了一篇：会话完全不变，只给作者发说明", async () => {
+    await current().seed(articles, {
+      id: OTHER_ARTICLE_ID,
+      organizationId: ORG_ID,
+      title: OTHER_ARTICLE_TITLE,
+      status: "draft",
+    });
+    await seedSubmittedReview(current(), {
+      article: null,
+      session: {
+        scenarioPhase: "drafting",
+        lastArticleId: OTHER_ARTICLE_ID,
+        loopContext: { draftArticleId: OTHER_ARTICLE_ID },
+      },
+    });
+    const before = sessionSnapshot();
+
+    await resolveAndNotify(REVIEW_ID, "approved", undefined, "通过");
+
+    expect(sessionSnapshot()).toBe(before);
+    expect(sentToAuthor()).toEqual([expect.objectContaining({ title: "审核结果", content: NOTICE })]);
+    expect(articleRow(OTHER_ARTICLE_ID)).toMatchObject({ status: "draft" });
+  });
+
+  it("会话在等的是另一篇稿件的审核：会话完全不变", async () => {
+    await seedSubmittedReview(current(), {
+      article: null,
+      session: {
+        lastArticleId: OTHER_ARTICLE_ID,
+        loopContext: { reviewId: "review-other", selectedTopic: SELECTED_TOPIC },
+      },
+    });
+    const before = sessionSnapshot();
+
+    await resolveAndNotify(REVIEW_ID, "rejected", "标题太长", "驳回，标题太长");
+
+    expect(sessionSnapshot()).toBe(before);
+  });
+
+  it("会话已经不在等待审核的阶段，上下文里还留着这次审核的记录标识：会话完全不变", async () => {
+    await seedSubmittedReview(current(), {
+      article: null,
+      session: { scenarioPhase: "idle", loopContext: { reviewId: REVIEW_ID } },
+    });
+    const before = sessionSnapshot();
+
+    await resolveAndNotify(REVIEW_ID, "approved", undefined, "通过");
+
+    expect(sessionSnapshot()).toBe(before);
+  });
 });
 
 describe("resolveAndNotify：审核人回复“驳回”", () => {
@@ -162,7 +328,7 @@ describe("resolveAndNotify：审核人回复“驳回”", () => {
     expectExpiryExtended(before, Date.now());
   });
 
-  it("作者会话里已经是另一篇稿件时被驳回：会话的当前稿件改回被审稿件，另一篇不受影响", async () => {
+  it("作者会话里已经是另一篇稿件时被驳回：会话的当前稿件和中文母稿改回被审稿件，另一篇不受影响", async () => {
     await current().seed(articles, {
       id: OTHER_ARTICLE_ID,
       organizationId: ORG_ID,
@@ -171,23 +337,31 @@ describe("resolveAndNotify：审核人回复“驳回”", () => {
       status: "draft",
       version: 1,
     });
-    // 作者在等待审核期间退出流程、另起了一篇：会话在写稿阶段，当前稿件是另一篇
+    // 作者在等待审核期间退出流程、另起了一篇：会话在写稿阶段，当前稿件和中文母稿都是另一篇
     await seedSubmittedReview(current(), {
       session: {
         scenarioPhase: "drafting",
         lastArticleId: OTHER_ARTICLE_ID,
-        loopContext: { reviewId: undefined, selectedTopic: { topicId: "topic-2", title: "另一条新闻" } },
+        loopContext: {
+          reviewId: undefined,
+          selectedTopic: { topicId: "topic-2", title: "另一条新闻" },
+          draftArticleId: OTHER_ARTICLE_ID,
+        },
       },
     });
 
     const outcome = await resolveAndNotify(REVIEW_ID, "rejected", "标题里的数字与正文不一致", "驳回，标题里的数字与正文不一致");
 
     expect(outcome).toMatchObject({ ok: true, decision: "rejected" });
-    // 之后作者说修改要求时，改稿步骤读取的就是会话的当前稿件
+    // 之后作者提修改要求时，改稿步骤读取会话的当前稿件；说转写时，转写步骤读取上下文里的中文母稿
     expect(sessionRow()).toMatchObject({
       scenarioPhase: "drafting",
       lastArticleId: ARTICLE_ID,
-      loopContext: { reviewId: undefined, selectedTopic: { topicId: "topic-2", title: "另一条新闻" } },
+      loopContext: {
+        reviewId: undefined,
+        selectedTopic: { topicId: "topic-2", title: "另一条新闻" },
+        draftArticleId: ARTICLE_ID,
+      },
     });
     expect(articleRow(ARTICLE_ID)).toMatchObject({ status: "draft" });
     expect(articleRow(OTHER_ARTICLE_ID)).toMatchObject({
@@ -197,19 +371,6 @@ describe("resolveAndNotify：审核人回复“驳回”", () => {
       version: 1,
     });
     expect(sentToAuthor()[0].content).toContain(`审核驳回《${ARTICLE_TITLE}》：标题里的数字与正文不一致`);
-  });
-
-  it("作者会话里已经是另一篇稿件时被通过：会话阶段置为已通过，当前稿件没有改回被审稿件（现状）", async () => {
-    await current().seed(articles, { id: OTHER_ARTICLE_ID, organizationId: ORG_ID, title: OTHER_ARTICLE_TITLE, status: "draft" });
-    await seedSubmittedReview(current(), {
-      session: { scenarioPhase: "drafting", lastArticleId: OTHER_ARTICLE_ID, loopContext: {} },
-    });
-
-    await resolveAndNotify(REVIEW_ID, "approved", undefined, "通过");
-
-    expect(articleRow(ARTICLE_ID)).toMatchObject({ status: "approved" });
-    expect(articleRow(OTHER_ARTICLE_ID)).toMatchObject({ status: "draft" });
-    expect(sessionRow()).toMatchObject({ scenarioPhase: "approved", lastArticleId: OTHER_ARTICLE_ID });
   });
 });
 

@@ -1,9 +1,9 @@
 /**
- * 内容生产流程里与审核相关的三个步骤：提交审核、改稿、转写。
+ * 内容生产流程里与审核相关的步骤：提交审核、改稿、转写、发布。
  *
  * 流程函数 runContentLoopStep 和它调用的数据访问函数按真实代码执行，表放在内存里。
- * 替换成固定返回的有：改稿和转写用的模型、写初稿用的两个工具；
- * 向即时通信平台发消息替换成记录调用。退出流程、重新选题由编排函数处理，
+ * 替换成固定返回的有：改稿和转写用的模型、写初稿用的两个工具、向栏目发稿的函数；
+ * 向即时通信平台发消息替换成记录调用。退出流程、重新选题、选择发布渠道由编排函数处理，
  * 这里直接写入它处理之后的会话状态。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   generateText: vi.fn(),
   invokeToolDirectly: vi.fn(),
   sendChannelMessage: vi.fn(),
+  publishArticleToCms: vi.fn(),
 }));
 
 vi.mock("@/db", async () => {
@@ -33,12 +34,17 @@ vi.mock("@/lib/agent/model-router", async (importOriginal) => ({
 vi.mock("@/lib/agent/tool-registry", () => ({ invokeToolDirectly: mocks.invokeToolDirectly }));
 vi.mock("@/lib/channels/session-webhook", () => ({ postToSessionWebhook: vi.fn() }));
 vi.mock("@/lib/channels/outbound", () => ({ sendChannelMessage: mocks.sendChannelMessage }));
+vi.mock("@/lib/cms", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/cms")>()),
+  publishArticleToCms: mocks.publishArticleToCms,
+}));
 
 import { articles } from "@/db/schema/articles";
 import { articleVersions } from "@/db/schema/article-versions";
 import { channelConfigs } from "@/db/schema/channels";
 import { channelSessions } from "@/db/schema/channel-sessions";
 import { conversationMessages, conversations } from "@/db/schema/conversations";
+import { externalPublications } from "@/db/schema/external-publications";
 import { reviewResults } from "@/db/schema/reviews";
 import { userProfiles } from "@/db/schema/users";
 import { updateSession } from "@/lib/dal/channel-sessions";
@@ -66,6 +72,11 @@ const TITLE_A_REVISED = "我市新增三条公交专线（修订）";
 const BODY_A_REVISED = "我市今天起新增三条公交专线，标题与正文的数字一致。";
 const TITLE_B = "新增专线途经的三个地铁站";
 const BODY_B = "三个地铁站的接驳方案。";
+const ZH_ID = "article-zh";
+const EN_TITLE = "Three New Bus Routes Launched in Our City";
+const EN_TITLE_REVISED = "Three New Bus Routes Launched in Our City Today";
+const EN_BODY = "The city launched three new bus routes today.";
+const EN_BODY_REVISED = "The city has launched three new bus routes today.";
 
 const channelCtx = {
   organizationId: ORG_ID,
@@ -200,11 +211,26 @@ async function submittedAThenDraftedB() {
   return review.id as string;
 }
 
+const DOMESTIC = [{ idx: 1, catalogId: 11, appId: 2, siteId: 3, name: "要闻" }];
+const OVERSEAS = [{ idx: 2, platform: "tiktok", name: "TikTok" }];
+
+/** 作者选了发布渠道：编排函数把会话推进到发布阶段，渠道候选写进上下文 */
+async function selectedDistribution(distribution: {
+  domestic: typeof DOMESTIC;
+  overseas: typeof OVERSEAS;
+}) {
+  await updateSession(SESSION_ID, {
+    scenarioPhase: "publishing",
+    loopContext: { ...(sessionRow().loopContext as object), pendingDistribution: distribution },
+  });
+}
+
 beforeEach(() => {
   current().clear();
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.sendChannelMessage.mockResolvedValue({ success: true });
+  mocks.publishArticleToCms.mockResolvedValue({ publishedUrl: "https://cms.example.com/article" });
 });
 
 afterEach(() => {
@@ -328,6 +354,36 @@ describe("驳回之后，修改落到被审稿件上", () => {
     expect(sessionRow()).toMatchObject({ scenarioPhase: "drafting", lastArticleId: ARTICLE_A });
   });
 
+  it("作者另起一篇之后稿件 A 被驳回，接着说转写：从 A 转写，新建的英文稿记录的母稿是 A，B 不变", async () => {
+    await submittedAThenDraftedB();
+    mocks.generateText.mockResolvedValueOnce(modelText(EN_TITLE, EN_BODY));
+
+    await reviewerReplies("驳回，标题里的数字与正文不一致");
+    await runContentLoopStep(step("translate", { targetLang: "en", targetLangLabel: "英文" }));
+
+    // 转写步骤先读上下文里的中文母稿，再读会话的当前稿件
+    const prompt = mocks.generateText.mock.calls[0][0].prompt as string;
+    expect(prompt).toContain(`【中文标题】${TITLE_A}\n【中文正文】\n${BODY_A}`);
+    expect(prompt).not.toContain(TITLE_B);
+    const en = current().rows(articles).find((row) => row.language === "en") as { id: string };
+    expect(articleRow(en.id)).toMatchObject({
+      title: EN_TITLE,
+      body: EN_BODY,
+      language: "en",
+      translatedFromArticleId: ARTICLE_A,
+      status: "draft",
+    });
+    expect(versionChain(en.id).map((v) => [v.language, v.changeKind])).toEqual([["en", "translate"]]);
+    expect(articleRow(ARTICLE_A)).toMatchObject({ title: TITLE_A, body: BODY_A, status: "draft" });
+    expect(articleRow(ARTICLE_B)).toMatchObject({ title: TITLE_B, body: BODY_B, status: "draft" });
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: "translating",
+      lastArticleId: en.id,
+      loopContext: expect.objectContaining({ draftArticleId: ARTICLE_A }),
+    });
+    expect(authorMessages().map((message) => message.title)).toEqual(["审核结果", "英文版"]);
+  });
+
   it("改完的 A 再次提交后被通过：处理的是第二次建的审核记录，A 置为已通过，会话阶段置为已通过", async () => {
     await submittedAThenDraftedB();
     mocks.generateText.mockResolvedValueOnce(modelText(TITLE_A_REVISED, BODY_A_REVISED));
@@ -384,12 +440,6 @@ describe("驳回之后，修改落到被审稿件上", () => {
 });
 
 describe("译稿被驳回", () => {
-  const ZH_ID = "article-zh";
-  const EN_TITLE = "Three New Bus Routes Launched in Our City";
-  const EN_TITLE_REVISED = "Three New Bus Routes Launched in Our City Today";
-  const EN_BODY = "The city launched three new bus routes today.";
-  const EN_BODY_REVISED = "The city has launched three new bus routes today.";
-
   const enArticleId = () => (current().rows(articles).find((row) => row.language === "en") as { id: string }).id;
 
   /** 中文稿写完，转写成英文，提交审核 */
@@ -517,5 +567,100 @@ describe("译稿被驳回", () => {
     expect(current().rows(articles)).toHaveLength(1);
     expect(current().rows(articleVersions)).toHaveLength(0);
     expect(sessionRow()).toMatchObject({ scenarioPhase: "drafting", lastArticleId: ZH_ID });
+  });
+});
+
+describe("作者另起一篇之后稿件 A 被通过", () => {
+  /** 中文稿转写成英文并提交审核；作者在等待期间退出流程、另起了稿件 B。返回英文稿的标识 */
+  async function translatedSubmittedThenDraftedB() {
+    await seedChannelAndReviewer();
+    await current().seed(articles, {
+      id: ZH_ID,
+      organizationId: ORG_ID,
+      title: TITLE_A,
+      body: BODY_A,
+      status: "draft",
+      language: "zh",
+      version: 1,
+    });
+    await current().seed(articles, {
+      id: ARTICLE_B,
+      organizationId: ORG_ID,
+      title: TITLE_B,
+      body: BODY_B,
+      status: "draft",
+    });
+    await seedDraftingSession({ title: "我市新增三条公交专线" }, ZH_ID, ZH_ID);
+    mocks.generateText.mockResolvedValueOnce(modelText(EN_TITLE, EN_BODY));
+    await runContentLoopStep(step("translate", { targetLang: "en", targetLangLabel: "英文" }));
+    await runContentLoopStep(step("submit_review", { assigneeUserId: REVIEWER_ID, assigneeName: REVIEWER_NAME }));
+
+    await updateSession(SESSION_ID, {
+      scenarioPhase: "drafting",
+      lastArticleId: null,
+      loopContext: {
+        selectedTopic: { topicId: "topic-2", title: "地铁接驳" },
+        selectedAngle: { idx: 2, label: "出行提示" },
+      },
+    });
+    draftToolReturns(ARTICLE_B, TITLE_B, BODY_B);
+    await runContentLoopStep(step("gen_draft"));
+    mocks.sendChannelMessage.mockClear();
+
+    const en = current().rows(articles).find((row) => row.language === "en") as { id: string };
+    return en.id;
+  }
+
+  it("作者说发布：发到栏目的是 A，B 没有经过审核，还是草稿；会话的当前稿件是 A", async () => {
+    await submittedAThenDraftedB();
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: "drafting",
+      lastArticleId: ARTICLE_B,
+      loopContext: expect.objectContaining({ draftArticleId: ARTICLE_B }),
+    });
+
+    await reviewerReplies("通过");
+    await selectedDistribution({ domestic: DOMESTIC, overseas: [] });
+
+    await runContentLoopStep(step("publish", { selectedIdx: [1] }));
+
+    // 发布步骤先读上下文里的中文母稿，再读会话的当前稿件
+    expect(mocks.publishArticleToCms).toHaveBeenCalledTimes(1);
+    expect(mocks.publishArticleToCms.mock.calls[0][0]).toMatchObject({
+      articleId: ARTICLE_A,
+      target: { catalogId: 11, appId: 2, siteId: 3 },
+    });
+    expect(articleRow(ARTICLE_A)).toMatchObject({ status: "approved", title: TITLE_A, body: BODY_A });
+    expect(articleRow(ARTICLE_B)).toMatchObject({ title: TITLE_B, body: BODY_B, status: "draft" });
+    expect(current().rows(externalPublications)).toHaveLength(0);
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: "analytics",
+      lastArticleId: ARTICLE_A,
+      loopContext: expect.objectContaining({ draftArticleId: ARTICLE_A }),
+    });
+    expect(authorMessages().map((message) => message.title)).toEqual(["审核结果", "发布"]);
+  });
+
+  it("提交的是英文译稿：国内栏目发中文母稿，海外平台标记英文译稿，B 还是草稿", async () => {
+    const enId = await translatedSubmittedThenDraftedB();
+    expect(current().rows(reviewResults)[0]).toMatchObject({ contentId: enId, status: "pending" });
+
+    await reviewerReplies("通过");
+    await selectedDistribution({ domestic: DOMESTIC, overseas: OVERSEAS });
+
+    await runContentLoopStep(step("publish", { selectedIdx: [1, 2] }));
+
+    expect(mocks.publishArticleToCms.mock.calls.map(([call]) => call.articleId)).toEqual([ZH_ID]);
+    expect(articleRow(ZH_ID)).toMatchObject({ status: "approved" });
+    expect(articleRow(enId)).toMatchObject({ status: "approved", externalPublishStatus: "pending_overseas" });
+    expect(current().rows(externalPublications)).toEqual([
+      expect.objectContaining({ articleId: enId, platform: "tiktok", status: "pending_overseas" }),
+    ]);
+    expect(articleRow(ARTICLE_B)).toMatchObject({ title: TITLE_B, body: BODY_B, status: "draft" });
+    expect(sessionRow()).toMatchObject({
+      scenarioPhase: "analytics",
+      lastArticleId: enId,
+      loopContext: expect.objectContaining({ draftArticleId: ZH_ID }),
+    });
   });
 });

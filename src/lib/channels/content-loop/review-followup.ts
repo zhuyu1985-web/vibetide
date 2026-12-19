@@ -3,7 +3,8 @@
  *
  * 审核人在 cowork 对话窗说"通过/驳回" → intent-execute 顶部短路调用这里 →
  * resolveReviewCore 落库 → 把结果推回作者 IM（im_thread.author）+ 推进作者会话：
- * 通过→approved 阶段；驳回→回 drafting 改稿循环。
+ * 通过→approved 阶段；驳回→回 drafting 改稿循环。两种结论都把会话的当前稿件
+ * 和中文母稿指回被审稿件（loopContext.draftArticleId、lastArticleId）。
  */
 import { db } from "@/db";
 import { articles } from "@/db/schema/articles";
@@ -37,26 +38,35 @@ export function detectReviewDecision(
   return null;
 }
 
-async function getArticleTitle(articleId: string): Promise<string> {
+/**
+ * 取被审稿件所在的母稿：中文稿是它自己，译稿是它记录的中文母稿。
+ * 稿件已经不在稿库里时 draftArticleId 为 null。
+ */
+async function getArticleAnchor(
+  articleId: string,
+): Promise<{ title: string; draftArticleId: string | null }> {
   const a = await db.query.articles.findFirst({
     where: eq(articles.id, articleId),
-    columns: { title: true },
+    columns: { title: true, translatedFromArticleId: true },
   });
-  return a?.title ?? "稿件";
+  if (!a) return { title: "稿件", draftArticleId: null };
+  return { title: a.title ?? "稿件", draftArticleId: a.translatedFromArticleId ?? articleId };
 }
 
 /** 把审核结果推回作者 IM + 推进作者会话阶段。 */
 async function notifyAuthorOfReviewResult(
   result: NonNullable<Awaited<ReturnType<typeof resolveReviewCore>>>,
-  title: string,
+  anchor: { title: string; draftArticleId: string | null },
 ): Promise<void> {
   const author = result.imThread?.author;
   if (!author) return;
 
   const content =
-    result.decision === "approved"
-      ? `✅ 你的稿件《${title}》已通过审核，可以发布了。说「发到X渠道」开始（发布功能即将上线）。`
-      : `❌ 审核驳回《${title}》${result.reason ? "：" + result.reason : ""}。已放回草稿，直接说怎么改，比如「第二段补一下数据来源」。`;
+    anchor.draftArticleId === null
+      ? "⚠️ 你提交审核的稿件已经不在稿件库里，无法按审核结果发布或修改。"
+      : result.decision === "approved"
+        ? `✅ 你的稿件《${anchor.title}》已通过审核，可以发布了。说「发到X渠道」开始（发布功能即将上线）。`
+        : `❌ 审核驳回《${anchor.title}》${result.reason ? "：" + result.reason : ""}。已放回草稿，直接说怎么改，比如「第二段补一下数据来源」。`;
 
   try {
     const config = await getChannelConfig(author.configId);
@@ -79,21 +89,26 @@ async function notifyAuthorOfReviewResult(
   if (!s) return;
   const ctx = (s.loopContext ?? {}) as ContentLoopContext;
   const expiresAt = new Date(Date.now() + CONTENT_LOOP_TTL_MS);
-  if (result.decision === "approved") {
-    await updateSession(s.id, {
-      scenarioPhase: "approved",
-      loopContext: { ...ctx, reviewId: undefined },
-      expiresAt,
-    });
-  } else {
-    // 驳回 → 回到改稿循环，锚定被审稿件
+  const draftArticleId = anchor.draftArticleId;
+  if (draftArticleId === null) {
+    // 会话的当前稿件这一列有外键，写入已经不存在的稿件会让这次更新失败。
+    // 会话还在等这次审核结果时，把它放回写稿阶段，当前稿件保持原值；其余情况不动会话。
+    if (s.scenarioPhase !== "review_pending" || ctx.reviewId !== result.reviewId) return;
     await updateSession(s.id, {
       scenarioPhase: "drafting",
-      lastArticleId: result.articleId,
       loopContext: { ...ctx, reviewId: undefined },
       expiresAt,
     });
+    return;
   }
+  // 发布、转写、复盘三个步骤先读 loopContext.draftArticleId，再读 lastArticleId，
+  // 所以两种结论都要把这两处一起指回被审稿件。作者等结果期间可能已经另起了一篇。
+  await updateSession(s.id, {
+    scenarioPhase: result.decision === "approved" ? "approved" : "drafting",
+    lastArticleId: result.articleId,
+    loopContext: { ...ctx, reviewId: undefined, draftArticleId },
+    expiresAt,
+  });
 }
 
 export interface ReviewDecisionOutcome {
@@ -114,7 +129,7 @@ export async function resolveAndNotify(
   if (!result) {
     return { ok: false, articleTitle: "", decision, reason };
   }
-  const title = await getArticleTitle(result.articleId);
-  await notifyAuthorOfReviewResult(result, title);
-  return { ok: true, articleTitle: title, decision, reason };
+  const anchor = await getArticleAnchor(result.articleId);
+  await notifyAuthorOfReviewResult(result, anchor);
+  return { ok: true, articleTitle: anchor.title, decision, reason };
 }
