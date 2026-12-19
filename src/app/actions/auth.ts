@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { userProfiles, organizations } from "@/db/schema";
 import {
+  getPasswordHashForLogin,
   hashPassword,
   verifyPassword,
   setSession,
@@ -30,14 +31,18 @@ async function authenticateProfile(
     displayName: string;
     isSuperAdmin: boolean;
     passwordHash: string | null;
+    passwordHashAlgo: string | null;
   } | undefined,
   password: string,
 ) {
-  if (!profile || !profile.passwordHash || !profile.organizationId) {
+  // 停用账号（password_hash 为 NULL）和免登账号（算法标记为 sso）都不能用口令登录。
+  // 这里和口令错误返回同一句话，不透露账号的状态。
+  const storedHash = profile ? getPasswordHashForLogin(profile) : null;
+  if (!profile?.organizationId || !storedHash) {
     return { error: CREDENTIAL_ERROR } as const;
   }
 
-  const ok = await verifyPassword(password, profile.passwordHash);
+  const ok = await verifyPassword(password, storedHash);
   if (!ok) {
     return { error: CREDENTIAL_ERROR } as const;
   }
