@@ -10,12 +10,24 @@ import { getCalendarEvents } from "@/lib/dal/calendar-events";
 import { updateLastViewedAt } from "@/lib/dal/topic-reads";
 import { InspirationClient } from "./inspiration-client";
 
-export default async function InspirationPage() {
+interface InspirationPageData {
+  topics: Awaited<ReturnType<typeof getInspirationTopics>>;
+  monitors: Awaited<ReturnType<typeof getPlatformMonitors>>;
+  subscriptions: Awaited<ReturnType<typeof getUserSubscriptions>>;
+  calendarEventsData: Awaited<ReturnType<typeof getCalendarEvents>>;
+  lastViewedAt: string;
+}
+
+/**
+ * 取这个页面需要的全部数据。
+ * 单独放在组件外面：组件函数只负责渲染，里面读时钟会被 react-hooks/purity 报错。
+ */
+async function loadInspirationPageData(): Promise<InspirationPageData> {
   // Initialize with empty defaults
-  let topics: Awaited<ReturnType<typeof getInspirationTopics>> = [];
-  let monitors: Awaited<ReturnType<typeof getPlatformMonitors>> = [];
-  let subscriptions: Awaited<ReturnType<typeof getUserSubscriptions>> = null;
-  let calendarEventsData: Awaited<ReturnType<typeof getCalendarEvents>> = [];
+  let topics: InspirationPageData["topics"] = [];
+  let monitors: InspirationPageData["monitors"] = [];
+  let subscriptions: InspirationPageData["subscriptions"] = null;
+  let calendarEventsData: InspirationPageData["calendarEventsData"] = [];
   let lastViewedAt = new Date().toISOString();
 
   try {
@@ -41,6 +53,13 @@ export default async function InspirationPage() {
   } catch {
     // Gracefully degrade when DB is unavailable
   }
+
+  return { topics, monitors, subscriptions, calendarEventsData, lastViewedAt };
+}
+
+export default async function InspirationPage() {
+  const { topics, monitors, subscriptions, calendarEventsData, lastViewedAt } =
+    await loadInspirationPageData();
 
   const meeting = getEditorialMeeting(topics, monitors, lastViewedAt);
 

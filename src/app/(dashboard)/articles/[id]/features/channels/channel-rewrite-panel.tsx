@@ -61,10 +61,12 @@ export function ChannelRewritePanel({
     initialPlatform ?? PLATFORMS[0].value,
   );
 
-  // 外层 nav 切平台时同步
-  useEffect(() => {
+  // 外层 nav 切平台时同步。在渲染期间比较这次的 initialPlatform 和上一次的，变了才同步。
+  const [prevInitialPlatform, setPrevInitialPlatform] = useState(initialPlatform);
+  if (initialPlatform !== prevInitialPlatform) {
+    setPrevInitialPlatform(initialPlatform);
     if (initialPlatform) setActivePlatform(initialPlatform);
-  }, [initialPlatform]);
+  }
   const [variants, setVariants] = useState<ArticleChannelVariantItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [pending, startTransition] = useTransition();
@@ -78,9 +80,15 @@ export function ChannelRewritePanel({
 
   const activeVariant = variants.find((v) => v.platform === activePlatform);
 
+  // 换了稿件时回到“加载中”，版本列表由下面的请求重新拉取
+  const [prevArticleId, setPrevArticleId] = useState(articleId);
+  if (articleId !== prevArticleId) {
+    setPrevArticleId(articleId);
+    setLoading(true);
+  }
+
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     listVariantsAction(articleId)
       .then((rows) => {
         if (!cancelled) setVariants(rows);
@@ -96,15 +104,24 @@ export function ChannelRewritePanel({
     };
   }, [articleId]);
 
-  // 切换平台时刷新 draft
-  useEffect(() => {
-    const v = variants.find((x) => x.platform === activePlatform);
-    setDraftTitle(v?.title ?? "");
-    setDraftBody(v?.body ?? "");
-    setDraftSummary(v?.summary ?? "");
-    setDraftHashtagsRaw((v?.hashtags ?? []).join(" "));
+  // 切换平台时刷新 draft：当前平台变了、或者版本列表更新了（拉取 / 生成 / 保存之后），就用当前平台的版本重置草稿。
+  // 在渲染期间比较这次的“平台 + 版本列表”和上一次同步时用的；初值是 null，所以首次渲染也会同步一遍。
+  const [draftSource, setDraftSource] = useState<{
+    platform: string;
+    variants: ArticleChannelVariantItem[];
+  } | null>(null);
+  if (
+    !draftSource ||
+    draftSource.platform !== activePlatform ||
+    draftSource.variants !== variants
+  ) {
+    setDraftSource({ platform: activePlatform, variants });
+    setDraftTitle(activeVariant?.title ?? "");
+    setDraftBody(activeVariant?.body ?? "");
+    setDraftSummary(activeVariant?.summary ?? "");
+    setDraftHashtagsRaw((activeVariant?.hashtags ?? []).join(" "));
     setDirty(false);
-  }, [activePlatform, variants]);
+  }
 
   const handleGenerate = () => {
     startTransition(async () => {

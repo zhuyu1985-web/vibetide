@@ -81,12 +81,27 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 独立的 HTML 原型：页面里用浏览器版 Babel 现场编译 JSX，目录里带着第三方的
+    // 压缩文件（assets/vendor 下的 babel、react、react-dom），应用代码没有引用它。
+    "prototype-brtv/**",
+    // postbuild 钩子（scripts/build-help-search.ts）生成的 Pagefind 检索索引，是第三方的
+    // 压缩文件，已被 .gitignore 忽略。CI 的 Lint 任务在构建之前跑，不受影响；本地跑过
+    // `npm run build` 之后再跑 lint 会扫到它。
+    "public/pagefind/**",
   ]),
   {
     // Architecture rules apply project-wide (not just UI). Any TS/TSX file
     // could try to pull in supabase-js/auth-helpers/ssr — block them all.
     files: ["src/**/*.{ts,tsx}"],
     rules: architectureRules,
+  },
+  {
+    // scripts/ 下是一次性的数据脚本（排名计算、覆盖核对、回填），读的是没有类型定义
+    // 的导出数据。这里的 any 只提示、不报错；src/ 下的 any 仍然是 error。
+    files: ["scripts/**/*.{js,mjs,cjs,ts,mts,cts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "warn",
+    },
   },
   {
     // Apply design-system rules only to UI source code, not to the shared

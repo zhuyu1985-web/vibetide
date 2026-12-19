@@ -23,11 +23,21 @@ export function TypewriterText({
   const [isComplete, setIsComplete] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
 
-  useEffect(() => {
+  // text / delay / speed 变了就从头打字：清掉上一次的进度和完成状态。
+  // 在渲染期间比较这次的参数和上一次的；放在 effect 里的话会先按上一次的进度渲染一帧。
+  const [typingFor, setTypingFor] = useState({ text, delay, speed });
+  if (
+    typingFor.text !== text ||
+    typingFor.delay !== delay ||
+    typingFor.speed !== speed
+  ) {
+    setTypingFor({ text, delay, speed });
     setDisplayedCount(0);
     setIsComplete(false);
     setShowHighlights(false);
+  }
 
+  useEffect(() => {
     const startTimeout = setTimeout(() => {
       let current = 0;
       const interval = setInterval(() => {

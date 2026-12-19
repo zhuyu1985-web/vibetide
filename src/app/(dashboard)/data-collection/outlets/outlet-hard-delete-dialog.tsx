@@ -75,7 +75,7 @@ export function OutletHardDeleteDialog({ outletId, outletName, onClose, onDelete
             <div className="space-y-3 text-sm">
               <p>
                 此操作<strong className="text-destructive">无法撤销</strong>，会把 outlet
-                行从数据库永久删除。如果只想隐藏列表，请使用"停用"。
+                行从数据库永久删除。如果只想隐藏列表，请使用&quot;停用&quot;。
               </p>
               {loadingImpact ? (
                 <p className="text-muted-foreground">查询影响面中…</p>

@@ -1363,10 +1363,13 @@ function TopicList({
   const [displayCount, setDisplayCount] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  // Reset to first page when filter changes (topics array identity changes)
-  useEffect(() => {
+  // Reset to first page when filter changes (topics array identity changes).
+  // 在渲染期间比较这次的 topics 和上一次的，变了就回到第一页；放在 effect 里的话会先按旧的页数渲染一帧。
+  const [prevTopics, setPrevTopics] = useState(topics);
+  if (topics !== prevTopics) {
+    setPrevTopics(topics);
     setDisplayCount(PAGE_SIZE);
-  }, [topics]);
+  }
 
   // IntersectionObserver for infinite scroll
   useEffect(() => {
@@ -1610,10 +1613,13 @@ function EditorialBriefing({
   onAddCalendarEvent: () => void;
 }) {
   const total = p0Count + p1Count + p2Count;
+  // “接下来 3 天”以这个面板挂载的时刻为准。渲染期间不能直接读时钟（react-hooks/purity 会报错），
+  // 所以把挂载时的时刻存进 state。
+  const [mountedAt] = useState(() => Date.now());
   const next3DaysEvents = useMemo(() => {
-    const cutoff = new Date(Date.now() + 3 * 86400000);
+    const cutoff = new Date(mountedAt + 3 * 86400000);
     return calendarEvents.filter((ev) => new Date(ev.startDate) <= cutoff).slice(0, 5);
-  }, [calendarEvents]);
+  }, [calendarEvents, mountedAt]);
 
   return (
     <div className="space-y-5">

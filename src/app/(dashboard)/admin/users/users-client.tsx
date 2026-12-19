@@ -114,8 +114,8 @@ export default function UsersClient({
     try {
       await createUser(createForm);
       setCreateOpen(false);
-    } catch (err: any) {
-      setError(err.message || "创建失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建失败");
     } finally {
       setLoading(false);
     }
@@ -140,8 +140,8 @@ export default function UsersClient({
     try {
       await updateUser(editUser.id, editForm);
       setEditOpen(false);
-    } catch (err: any) {
-      setError(err.message || "更新失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新失败");
     } finally {
       setLoading(false);
     }
@@ -167,8 +167,8 @@ export default function UsersClient({
         roleUser.organizationId || currentOrgId
       );
       setRoleDialogOpen(false);
-    } catch (err: any) {
-      setActionError(err.message || "分配失败");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "分配失败");
     } finally {
       setLoading(false);
     }
@@ -204,8 +204,8 @@ export default function UsersClient({
     try {
       await confirmAction.onConfirm();
       setConfirmAction(null);
-    } catch (err: any) {
-      setActionError(err.message || "操作失败");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "操作失败");
       setConfirmAction(null);
     } finally {
       setLoading(false);

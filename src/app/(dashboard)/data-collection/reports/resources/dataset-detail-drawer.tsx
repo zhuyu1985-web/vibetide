@@ -25,10 +25,17 @@ export function DatasetDetailDrawer({ datasetId, onClose }: Props) {
   const [detail, setDetail] = useState<ActivityDatasetDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // 换了数据集时先清掉上一个的详情并回到“加载中”，详情由下面的请求写入。
+  // 在渲染期间比较这次的 datasetId 和上一次的；放在 effect 里的话会先按旧详情渲染一帧。
+  const [prevDatasetId, setPrevDatasetId] = useState(datasetId);
+  if (datasetId !== prevDatasetId) {
+    setPrevDatasetId(datasetId);
+    setDetail(null);
+    setLoading(true);
+  }
+
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setDetail(null);
     getActivityDatasetDetail(datasetId)
       .then((d) => {
         if (!cancelled) {

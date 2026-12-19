@@ -73,24 +73,44 @@ export function CrawlRunStatusCard({
   const [latestRun, setLatestRun] = useState<LatestRun | null>(null);
   const [hasSource, setHasSource] = useState(true);
   const [loading, setLoading] = useState(true);
+  // 最近一次拿到抓取状态的时刻，用来算“已运行多少秒”。
+  // 渲染期间不能直接读时钟（react-hooks/purity 会报错），所以每次取到状态时记一下。
+  const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const reqIdRef = useRef(0);
 
-  const load = useCallback(async () => {
+  /** 发一次请求，不改 state。返回 null 表示期间又发了更新的请求，这次的结果作废。 */
+  const requestStatus = useCallback(async () => {
     const id = ++reqIdRef.current;
     const res = await getAccountCrawlStatus({ accountId, accountSource });
-    if (id !== reqIdRef.current) return;
-    if (!res.success) {
-      setLoading(false);
-      return;
-    }
-    setLatestRun(res.latestRun);
-    setHasSource(res.hasSource);
-    setLoading(false);
+    if (id !== reqIdRef.current) return null;
+    return res;
   }, [accountId, accountSource]);
 
+  /** 把一次请求的结果写进 state。 */
+  const applyStatus = useCallback(
+    (res: Awaited<ReturnType<typeof requestStatus>>) => {
+      if (!res) return;
+      if (!res.success) {
+        setLoading(false);
+        return;
+      }
+      setLatestRun(res.latestRun);
+      setHasSource(res.hasSource);
+      setCheckedAt(Date.now());
+      setLoading(false);
+    },
+    [],
+  );
+
+  const load = useCallback(() => {
+    void requestStatus().then(applyStatus);
+  }, [requestStatus, applyStatus]);
+
   useEffect(() => {
-    void load();
-  }, [load, refreshToken]);
+    // 挂载、切换账号、refreshToken 变化时立刻取一次。写 state 放在 then 的回调里：
+    // 在 effect 里直接调用一个会 setState 的函数，会被 react-hooks/set-state-in-effect 报错。
+    void requestStatus().then(applyStatus);
+  }, [requestStatus, applyStatus, refreshToken]);
 
   // running 时高频轮询，其他状态低频确认是否有新 run
   useEffect(() => {
@@ -145,7 +165,7 @@ export function CrawlRunStatusCard({
     : Math.max(
         0,
         Math.round(
-          (Date.now() - new Date(latestRun.startedAt).getTime()) / 1000,
+          (checkedAt - new Date(latestRun.startedAt).getTime()) / 1000,
         ),
       );
 

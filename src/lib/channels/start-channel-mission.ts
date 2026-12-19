@@ -13,6 +13,7 @@ import {
   sendChannelFailure,
   type ChannelCtx,
 } from "./channel-result-notify";
+import { channelMessageSource, startMissionForChannelMessage } from "./mission-source-dedup";
 import type { IntentStep } from "@/lib/agent/types";
 
 export interface StartChannelMissionInput {
@@ -31,24 +32,35 @@ export interface StartChannelMissionInput {
 /**
  * 无登录态启动：物化 ad-hoc mission + fire-and-forget 执行 + 完成回执。
  * 返回 missionId（物化完成即返回，不等执行）。
+ * 同一条确认消息被平台重复投递时，返回先建好的那个任务的 missionId。
  */
 export async function startChannelMission(
   orgId: string,
   input: StartChannelMissionInput
 ): Promise<{ missionId: string }> {
-  const { missionId } = await materializeAdHocMission(orgId, {
-    message: input.message,
-    steps: input.steps,
-    summary: input.summary,
-    sourceModule: `channel:${input.channelCtx.platform}`,
-    sourceEntityId: input.externalMessageId,
-  });
+  const { missionId, reusedExisting } = await startMissionForChannelMessage(
+    orgId,
+    channelMessageSource(input.channelCtx.platform, input.externalMessageId),
+    async () => {
+      const { missionId: created } = await materializeAdHocMission(orgId, {
+        message: input.message,
+        steps: input.steps,
+        summary: input.summary,
+        sourceModule: `channel:${input.channelCtx.platform}`,
+        sourceEntityId: input.externalMessageId,
+      });
+      return created;
+    },
+  );
 
   // 回执改由 mission/reached-terminal 事件驱动（覆盖看门狗杀任务 / worker 重启）。
   // 这里只 fire-and-forget 执行；.catch 兜 executeMissionDirect 在写任何终态前就抛错的极端情况。
-  void executeMissionDirect(missionId, orgId).catch((err) =>
-    sendChannelFailure(input.channelCtx, missionId, err),
-  );
+  // 重复投递的那一次不再执行：已有的任务由先到的那次启动在执行。
+  if (!reusedExisting) {
+    void executeMissionDirect(missionId, orgId).catch((err) =>
+      sendChannelFailure(input.channelCtx, missionId, err),
+    );
+  }
 
   return { missionId };
 }

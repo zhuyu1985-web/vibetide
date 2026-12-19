@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm";
 
 // ─── Mock chain ─────────────────────────────────────────────────────────
 // Use vi.hoisted so refs are available before vi.mock factories execute.
@@ -108,6 +109,18 @@ function uniqueViolation(): Error & { code: string } {
   });
 }
 
+/** drizzle-orm 0.44+ 在查询失败时抛出的形状：外层是 DrizzleQueryError，SQLSTATE 在 .cause 上 */
+function wrappedUniqueViolation(): Error {
+  return new DrizzleQueryError(
+    'insert into "missions"',
+    ["org1"],
+    Object.assign(
+      new Error('duplicate key value violates unique constraint "missions_source_dedup_uidx"'),
+      { code: "23505", constraint_name: "missions_source_dedup_uidx" },
+    ),
+  );
+}
+
 describe("startMissionFromTemplate — source link & race handling", () => {
   it("writes sourceModule / sourceEntityId / sourceEntityType / title on initial INSERT", async () => {
     insertReturningQueue.push(() => Promise.resolve([{ id: "m1" }]));
@@ -188,6 +201,53 @@ describe("startMissionFromTemplate — source link & race handling", () => {
         u.values.sourceEntityType === null,
     );
     expect(clearUpdate, "should clear stale source link before retry").toBeDefined();
+  });
+
+  it("returns existing mission id when the violation arrives wrapped in DrizzleQueryError", async () => {
+    insertReturningQueue.push(() => Promise.reject(wrappedUniqueViolation()));
+    findFirstMissionMock.mockResolvedValueOnce({
+      id: "winner-mission",
+      status: "queued",
+    });
+
+    const res = await startMissionFromTemplate(
+      "tpl1",
+      { foo: "bar" },
+      {
+        source: {
+          module: "hot_topics_overseas",
+          entityId: "topic-1",
+          entityType: "hot_topic",
+        },
+      },
+    );
+
+    expect(res).toEqual({ ok: true, missionId: "winner-mission" });
+    expect(insertCalls.length).toBe(1);
+  });
+
+  it("retry-after-failure also works when the violation arrives wrapped in DrizzleQueryError", async () => {
+    insertReturningQueue.push(() => Promise.reject(wrappedUniqueViolation()));
+    insertReturningQueue.push(() => Promise.resolve([{ id: "new-mission" }]));
+    findFirstMissionMock.mockResolvedValueOnce({
+      id: "old-failed-mission",
+      status: "failed",
+    });
+
+    const res = await startMissionFromTemplate(
+      "tpl1",
+      { foo: "bar" },
+      {
+        source: {
+          module: "hot_topics_overseas",
+          entityId: "topic-1",
+          entityType: "hot_topic",
+        },
+      },
+    );
+
+    expect(res).toEqual({ ok: true, missionId: "new-mission" });
+    expect(insertCalls.length).toBe(2);
   });
 
   it("renders userInstruction with option labels and drops empty-field fragments", async () => {

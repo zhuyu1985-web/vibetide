@@ -22,6 +22,7 @@ import { formatPlanCard } from "./format-plan-card";
 import { isConfirm, isCancel } from "./confirm-keywords";
 import { isPublishIntent, extractPublishTarget } from "./publish-intent";
 import { isIllustrateIntent } from "./illustrate-intent";
+import { channelMessageSource, startMissionForChannelMessage } from "./mission-source-dedup";
 import { isVideoIntent, isPodcastIntent } from "./aigc-intent";
 import { resolveCatalogByName, listAllActiveCmsCatalogs } from "@/lib/dal/cms-catalogs";
 import { getArticleById } from "@/lib/dal/articles";
@@ -217,25 +218,32 @@ async function handleQuickCommand(
       ? `来自渠道消息的任务请求。\n${paramLines}`
       : "来自渠道消息的任务请求。";
 
-    const mission = await startMissionFromModule({
-      organizationId: msg.organizationId,
-      title: template.name,
-      // `scenario` 继续写入 legacyScenarioKey（或 name 兜底）作为 denormalized
-      // label cache，下游 mission-executor / leader-plan 仍按 slug 分发，直到
-      // B.2 全部迁到 workflowTemplateId。
-      scenario: template.legacyScenarioKey ?? template.name,
-      userInstruction,
-      sourceModule: `channel:${msg.platform}`,
-      sourceEntityId: msg.externalMessageId,
-      sourceEntityType: "channel_message",
-      sourceContext: {
-        configId: msg.configId,
-        externalUserId: msg.externalUserId,
-        chatId: msg.chatId,
+    const { missionId } = await startMissionForChannelMessage(
+      msg.organizationId,
+      channelMessageSource(msg.platform, msg.externalMessageId),
+      async () => {
+        const mission = await startMissionFromModule({
+          organizationId: msg.organizationId,
+          title: template.name,
+          // `scenario` 继续写入 legacyScenarioKey（或 name 兜底）作为 denormalized
+          // label cache，下游 mission-executor / leader-plan 仍按 slug 分发，直到
+          // B.2 全部迁到 workflowTemplateId。
+          scenario: template.legacyScenarioKey ?? template.name,
+          userInstruction,
+          sourceModule: `channel:${msg.platform}`,
+          sourceEntityId: msg.externalMessageId,
+          sourceEntityType: "channel_message",
+          sourceContext: {
+            configId: msg.configId,
+            externalUserId: msg.externalUserId,
+            chatId: msg.chatId,
+          },
+          inputParams: command.params,
+          workflowTemplateId: template.id,
+        });
+        return mission.id;
       },
-      inputParams: command.params,
-      workflowTemplateId: template.id,
-    });
+    );
 
     // Persist outbound acknowledgement (fire-and-forget)
     recordOutboundMessage({
@@ -244,16 +252,16 @@ async function handleQuickCommand(
       platform: msg.platform,
       externalUserId: msg.externalUserId || undefined,
       chatId: msg.chatId || undefined,
-      content: { text: `已启动 ${template.name}，任务ID: ${mission.id}` },
-      missionId: mission.id,
+      content: { text: `已启动 ${template.name}，任务ID: ${missionId}` },
+      missionId,
       status: "sent",
     }).catch((err) =>
       console.error("[gateway] recordOutboundMessage failed:", err)
     );
 
     return {
-      reply: `已启动 ${template.name}，任务ID: ${mission.id}`,
-      missionId: mission.id,
+      reply: `已启动 ${template.name}，任务ID: ${missionId}`,
+      missionId,
     };
   } catch (err) {
     console.error("[gateway] startMission failed:", err);

@@ -45,10 +45,8 @@ export function TranscriptSegmentItem({
   const [editValue, setEditValue] = useState(displayText);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Keep edit value in sync when displayText changes externally
-  useEffect(() => {
-    if (!isEditing) setEditValue(displayText);
-  }, [displayText, isEditing]);
+  // editValue 只在编辑时被读到，而进入编辑的唯一入口 handleDoubleClick 会先用当前的 displayText 覆盖它，
+  // 所以不需要再用一个 effect 在非编辑状态下跟着 displayText 同步。
 
   useEffect(() => {
     if (isEditing) inputRef.current?.focus();
