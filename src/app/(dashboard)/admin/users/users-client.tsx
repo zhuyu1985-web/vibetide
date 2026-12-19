@@ -383,8 +383,8 @@ export default function UsersClient({
                 onChange={(e) =>
                   setCreateForm({ ...createForm, password: e.target.value })
                 }
-                placeholder="至少 6 位"
-                minLength={6}
+                placeholder="至少 8 位"
+                minLength={8}
                 required
               />
             </div>
