@@ -127,9 +127,136 @@ describe("proxy：已停用账号带着旧会话", () => {
     expectSessionCookieExpired(response);
   });
 
-  it("提交 server action 时返回 401，不跳转", async () => {
+  it.each([
+    [
+      "/help/getting-started/login-register",
+      `${ORIGIN}/login?error=sso_disabled&next=%2Fhelp%2Fgetting-started%2Flogin-register`,
+    ],
+    // 只带回路径，不带查询串，和其他页面的跳转一致
+    ["/help/search?q=%E7%99%BB%E5%BD%95", `${ORIGIN}/login?error=sso_disabled&next=%2Fhelp%2Fsearch`],
+  ])("公共页面 %s 也跳到带提示的登录页", async (path, location) => {
+    const response = await proxy(request(path, { session: true }));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(location);
+    expectSessionCookieExpired(response);
+    expect(mocks.getAccountState).toHaveBeenCalledWith(SESSION_ID);
+  });
+
+  it.each(["/", "/auth/sso?next=%2Fhome", "/auth/callback"])(
+    "访问 %s 时跳到带提示的登录页，不带 next",
+    async (path) => {
+      const response = await proxy(request(path, { session: true }));
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).toBe(
+        `${ORIGIN}/login?error=sso_disabled`,
+      );
+      expectSessionCookieExpired(response);
+    },
+  );
+
+  it.each([
+    ["/help/faq", "/login?error=sso_disabled&next=%2Fhelp%2Ffaq;replace"],
+    ["/", "/login?error=sso_disabled;replace"],
+    ["/auth/callback", "/login?error=sso_disabled;replace"],
+  ])(
+    "把 server action 提交到公共路径 %s 时返回 401，并带上跳转头",
+    async (path, redirect) => {
+      // Next 按 id 查找 server action，不校验 POST 的路径（2026-12-19 在 Next 16.1.6 上实测）
+      const response = await proxy(
+        request(path, {
+          session: true,
+          method: "POST",
+          headers: { "next-action": "action-id" },
+        }),
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-action-redirect")).toBe(redirect);
+      await expect(response.text()).resolves.toBe("该账号已停用，请联系管理员");
+      expectSessionCookieExpired(response);
+    },
+  );
+
+  it("提交 server action 时返回 401，并带上让浏览器整页跳到登录页的头", async () => {
+    // 页面脚本发出的调用带这个 Accept 头
     const response = await proxy(
       request("/articles", {
+        session: true,
+        method: "POST",
+        headers: { "next-action": "action-id", accept: "text/x-component" },
+      }),
+    );
+
+    // 没有 HTTP 跳转：浏览器会把同一个 POST 重发到跳转目标，Next 在那里照常执行这个操作
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-action-redirect")).toBe(
+      "/login?error=sso_disabled&next=%2Farticles;replace",
+    );
+    // 浏览器端的 Next 只看跳转头，不读正文；正文留空，Next 转发这类请求时不会在服务端留下错误日志
+    await expect(response.text()).resolves.toBe("");
+    expect(response.headers.get("content-type")).toBeNull();
+    expectSessionCookieExpired(response);
+  });
+
+  it("没有页面脚本的表单提交被拒时，正文里是提示文字", async () => {
+    const response = await proxy(
+      request("/articles", {
+        session: true,
+        method: "POST",
+        headers: { "next-action": "action-id", accept: "text/html" },
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("x-action-redirect")).toBe(
+      "/login?error=sso_disabled&next=%2Farticles;replace",
+    );
+    expect(response.headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    await expect(response.text()).resolves.toBe("该账号已停用，请联系管理员");
+    expectSessionCookieExpired(response);
+  });
+
+  it("带 Next-Action 头的 GET 同样按 server action 处理", async () => {
+    const response = await proxy(
+      request("/articles", {
+        session: true,
+        method: "GET",
+        headers: { "next-action": "action-id" },
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-action-redirect")).toBe(
+      "/login?error=sso_disabled&next=%2Farticles;replace",
+    );
+    expectSessionCookieExpired(response);
+  });
+
+  it("停用提示页的地址里有分号时，不会破坏跳转头", async () => {
+    const response = await proxy(
+      request("/reports/a;b", {
+        session: true,
+        method: "POST",
+        headers: { "next-action": "action-id" },
+      }),
+    );
+
+    // 浏览器端的 Next 按分号拆开这个头：分号前面是地址，后面是跳转方式
+    expect(response.headers.get("x-action-redirect")).toBe(
+      "/login?error=sso_disabled&next=%2Freports%2Fa%3Bb;replace",
+    );
+  });
+
+  it("向登录页提交 server action 时返回 401，跳转头指向带提示的登录页", async () => {
+    const response = await proxy(
+      request("/login?error=sso_disabled&next=%2Fhome", {
         session: true,
         method: "POST",
         headers: { "next-action": "action-id" },
@@ -138,23 +265,29 @@ describe("proxy：已停用账号带着旧会话", () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get("location")).toBeNull();
-    await expect(response.json()).resolves.toEqual({ error: "未登录" });
+    expect(response.headers.get("x-action-redirect")).toBe(
+      "/login?error=sso_disabled;replace",
+    );
     expectSessionCookieExpired(response);
   });
 
   it.each([
-    ["GET", { "next-action": "action-id" }],
     ["POST", {}],
     ["DELETE", {}],
-  ])("%s 请求（头信息 %j）不是页面请求，返回 401", async (method, headers) => {
-    const response = await proxy(
-      request("/missions", { session: true, method, headers }),
-    );
+  ])(
+    "%s 请求（头信息 %j）不是页面请求，也不是 server action：返回 401，不带跳转头",
+    async (method, headers) => {
+      const response = await proxy(
+        request("/missions", { session: true, method, headers }),
+      );
 
-    expect(response.status).toBe(401);
-    expect(response.headers.get("location")).toBeNull();
-    expectSessionCookieExpired(response);
-  });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-action-redirect")).toBeNull();
+      await expect(response.json()).resolves.toEqual({ error: "未登录" });
+      expectSessionCookieExpired(response);
+    },
+  );
 
   it.each([
     ["GET", "/api/employees"],
@@ -165,7 +298,23 @@ describe("proxy：已停用账号带着旧会话", () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-action-redirect")).toBeNull();
     await expect(response.json()).resolves.toEqual({ error: "未登录" });
+    expectSessionCookieExpired(response);
+  });
+
+  it("Next 客户端路由的请求（地址带 _rsc 参数）被拒时也跳到带提示的登录页", async () => {
+    // 点击应用内链接的页面跳转、鼠标移到链接上的预取，Next 的客户端路由发出的请求都是
+    // 地址上带 _rsc 参数。Next 在请求到达 proxy 之前去掉了 RSC、Next-Router-Prefetch
+    // 这些请求头（node_modules/next/dist/server/web/adapter.js），proxy 里分不出两种请求。
+    const response = await proxy(
+      request("/articles?_rsc=abc123", { session: true }),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `${ORIGIN}/login?error=sso_disabled&next=%2Farticles`,
+    );
     expectSessionCookieExpired(response);
   });
 });
@@ -209,6 +358,82 @@ describe("proxy：账号启用，或者这次没查出来", () => {
     expect(response.headers.get("location")).toBe(`${ORIGIN}/home`);
   });
 
+  it.each(["active", "unknown"] as const)(
+    "账号状态是 %s 时访问公共页面照常放行",
+    async (state) => {
+      mocks.getAccountState.mockResolvedValue(state);
+
+      const paths = ["/help/faq", "/help/search?q=x", "/", "/auth/callback"];
+      for (const path of paths) {
+        expectPassed(await proxy(request(path, { session: true })));
+      }
+      // 公共页面上带着会话的请求同样查一次账号状态
+      expect(mocks.getAccountState).toHaveBeenCalledTimes(paths.length);
+    },
+  );
+
+  it("账号启用、带着免登 cookie 时访问公共路径不会发起免登", async () => {
+    mocks.getAccountState.mockResolvedValue("active");
+
+    const response = await proxy(
+      request("/help/faq", {
+        session: true,
+        headers: { cookie: "vibetide-session=sealed; xn_userInfo=external" },
+      }),
+    );
+
+    expectPassed(response);
+  });
+
+  it.each([
+    "/",
+    "/help/faq",
+    "/help/search?q=x",
+    "/auth/callback",
+  ])("没有会话、带着免登 cookie 访问公共路径 %s：原样放行，不发起免登，不查账号状态", async (path) => {
+    const response = await proxy(
+      request(path, { headers: { cookie: "xn_userInfo=external" } }),
+    );
+
+    expectPassed(response);
+    expect(mocks.getAccountState).not.toHaveBeenCalled();
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("公共路径上 cookie 解不出会话时不查账号状态，也不跳转", async () => {
+    mocks.unsealData.mockResolvedValue(null);
+
+    expectPassed(await proxy(request("/help/faq", { session: true })));
+    expect(mocks.getAccountState).not.toHaveBeenCalled();
+  });
+
+  describe("带着免登 cookie、没有会话时打开发起免登", () => {
+    const sso = { headers: { cookie: "xn_userInfo=external" } };
+
+    it.each([
+      ["/login", `${ORIGIN}/auth/sso?next=%2Fhome`],
+      ["/register?next=%2Farticles", `${ORIGIN}/auth/sso?next=%2Farticles`],
+      ["/missions", `${ORIGIN}/auth/sso?next=%2Fmissions`],
+    ])("访问 %s 时跳到 %s", async (path, location) => {
+      const response = await proxy(request(path, sso));
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).toBe(location);
+    });
+
+    it.each([
+      "/login?error=sso_disabled",
+      "/login?error=sso_disabled&next=%2Fhome",
+      "/login?error=sso_failed",
+      "/login?error=anything_else",
+      "/login?logged_out=1",
+    ])("打开 %s 时停留在登录页", async (path) => {
+      // 停用提示和免登失败提示都显示在登录页上，按“有没有 error 参数”判断，
+      // 不逐个列举取值
+      expectPassed(await proxy(request(path, sso)));
+    });
+  });
+
   it("没有会话的接口请求原样放行：不跳转，不发起免登，不查账号状态", async () => {
     // 外部服务的回调带着自己的 cookie，没有 vibetide-session
     const response = await proxy(
@@ -237,6 +462,61 @@ describe("proxy：账号启用，或者这次没查出来", () => {
     expectPassed(await proxy(request("/api/employees", { session: true })));
     expect(mocks.getAccountState).not.toHaveBeenCalled();
   });
+
+  it.each(["/articles", "/admin/users"])(
+    "没有会话的请求把 server action 提交到 %s：返回 401，并带上跳到登录页的头",
+    async (path) => {
+      // 停用账号的 cookie 被前一个响应删掉之后，这个人接着点按钮，到达的就是这种请求。
+      // 返回 307 时浏览器把同一个 POST 重发到登录页，界面上是 Next 默认的错误页。
+      const response = await proxy(
+        request(path, {
+          method: "POST",
+          headers: { "next-action": "action-id", accept: "text/x-component" },
+        }),
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-action-redirect")).toBe(
+        `/login?next=${encodeURIComponent(path)};replace`,
+      );
+      await expect(response.text()).resolves.toBe("");
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(mocks.getAccountState).not.toHaveBeenCalled();
+    },
+  );
+
+  it("没有会话的 POST 不带 Next-Action 头时仍然跳到登录页", async () => {
+    const response = await proxy(request("/articles", { method: "POST" }));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `${ORIGIN}/login?next=%2Farticles`,
+    );
+    expect(response.headers.get("x-action-redirect")).toBeNull();
+  });
+
+  it.each([
+    "/login",
+    "/register",
+    "/",
+    "/help/getting-started/login-register",
+    "/auth/callback",
+  ])(
+    "没有会话的请求把 server action 提交到公共路径 %s：照常放行",
+    async (path) => {
+      // 登录、注册、帮助文档的反馈都允许没有登录的人提交
+      const response = await proxy(
+        request(path, {
+          method: "POST",
+          headers: { "next-action": "action-id", accept: "text/x-component" },
+        }),
+      );
+
+      expectPassed(response);
+      expect(mocks.getAccountState).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("matcher", () => {
