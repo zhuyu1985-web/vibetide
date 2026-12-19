@@ -83,10 +83,13 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!isAuthed && hasSsoCookies(request) && shouldAttemptSso(pathname)) {
-    // 刚退出或 SSO 已失败时停留在登录页，避免立刻再次免登
+    // 刚退出，或者免登刚失败跳回登录页时，停留在登录页，不再发起免登。
+    // 免登失败时 /auth/sso 会在 /login 上带 error 参数（见 src/app/auth/sso/route.ts）。
+    // 这里按"有没有 error 参数"判断，不逐个列举取值：漏掉一个取值，浏览器就会在
+    // /login 和 /auth/sso 之间来回跳转。
     if (
       pathname.startsWith("/login") &&
-      (request.nextUrl.searchParams.get("error") === "sso_failed" ||
+      (request.nextUrl.searchParams.has("error") ||
         request.nextUrl.searchParams.get("logged_out") === "1")
     ) {
       return NextResponse.next();
