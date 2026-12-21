@@ -20,6 +20,7 @@ vi.mock("postgres", () => ({
 
 const USER_ID = "11111111-2222-4333-8444-555555555555";
 const OTHER_USER_ID = "99999999-8888-4777-8666-555555555555";
+const THIRD_USER_ID = "77777777-6666-4555-8444-555555555555";
 const globalWithClient = globalThis as unknown as {
   __accountStateClient?: unknown;
 };
@@ -87,7 +88,8 @@ describe("getAccountState", () => {
     expect(parameter).toBe(USER_ID);
   });
 
-  it("连接池只用一条连接，不用 prepared statement", async () => {
+  // 这里写具体的数：要改连接数时改这一行，是有意改的。
+  it("连接池最多开 5 条连接，不用 prepared statement", async () => {
     db.run.mockResolvedValue([{ hash: "argon2-hash" }]);
     const { getAccountState, ACCOUNT_STATE_TIMEOUT_MS } = await loadModule();
 
@@ -95,7 +97,7 @@ describe("getAccountState", () => {
 
     const options = db.connect.mock.calls[0]?.[1] ?? {};
     expect(options).toMatchObject({
-      max: 1,
+      max: 5,
       prepare: false,
       connect_timeout: ACCOUNT_STATE_TIMEOUT_MS / 1000,
     });
@@ -159,6 +161,26 @@ describe("getAccountState", () => {
     expect(db.cancel).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain("3 秒没有结果");
+  });
+
+  it("同时到达的查询一起超时，每个暂停期只记一条警告", async () => {
+    db.run.mockReturnValue(new Promise(() => {}));
+    const { getAccountState, ACCOUNT_STATE_TIMEOUT_MS } = await loadModule();
+
+    const pending = [
+      getAccountState(USER_ID),
+      getAccountState(OTHER_USER_ID),
+      getAccountState(THIRD_USER_ID),
+    ];
+    await tick(ACCOUNT_STATE_TIMEOUT_MS);
+
+    await expect(Promise.all(pending)).resolves.toEqual([
+      "unknown",
+      "unknown",
+      "unknown",
+    ]);
+    expect(db.cancel).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("同一账号同时到达的调用合并成一次查询", async () => {

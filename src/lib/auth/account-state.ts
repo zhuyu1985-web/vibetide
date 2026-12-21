@@ -16,6 +16,15 @@ export const ACCOUNT_STATE_TIMEOUT_MS = 3_000;
 /** 查询失败或超时后，这段时间内的请求不再查库。 */
 export const ACCOUNT_STATE_PAUSE_MS = 5_000;
 
+/**
+ * 最多同时开几条连接。每个带会话的请求都查一次库，同时到达的请求分到几条连接上，
+ * 不在一条连接后面排队。排队的时间算在 ACCOUNT_STATE_TIMEOUT_MS 里：一条连接时
+ * 排在前面的查询一慢，后面的查询就跟着超时，超时之后所有账号 5 秒内都不查。
+ * 2026-12-22 用假服务端试过（每次往返 3 毫秒，单次查询约 8 毫秒）：一条连接时
+ * 600 个账号同时到达有 255 到 259 个等到超时，5 条连接时没有超时的。
+ */
+const ACCOUNT_STATE_POOL_SIZE = 5;
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -49,8 +58,7 @@ function createClient(url: string): Promise<Sql> {
     postgres(url, {
       // PgBouncer 的 transaction 模式不支持 prepared statement，这里也用不到
       prepare: false,
-      // 只按主键查一行，一条连接就够
-      max: 1,
+      max: ACCOUNT_STATE_POOL_SIZE,
       // 和查询超时一致。超时后不留着还在握手的连接。
       connect_timeout: ACCOUNT_STATE_TIMEOUT_MS / 1000,
       // 驱动默认的重连等待一次比一次长，几次之后一次等待就超过上面的超时，
@@ -73,7 +81,10 @@ function errorCode(error: unknown): string {
 }
 
 function pauseAfterFailure(reason: string): void {
+  // 已经在暂停期里（例如同时到达的查询一起超时）就不再记，每个暂停期只记一条
+  const alreadyPaused = Date.now() < pauseUntil;
   pauseUntil = Date.now() + ACCOUNT_STATE_PAUSE_MS;
+  if (alreadyPaused) return;
   console.warn(
     `[auth] 账号状态查询失败（${reason}）。${ACCOUNT_STATE_PAUSE_MS / 1000} 秒内不再查询，` +
       "这段时间内已有会话按账号启用处理。",

@@ -109,6 +109,28 @@ describe("getAccountState 对着真实的 postgres 驱动", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it("一个账号的查询卡住时，另一个账号的查询不用等它", async () => {
+    // 第一个到达服务端的查询不回复，第二个返回一行
+    const { getAccountState } = await loadModuleWith([
+      { kind: "hang" },
+      { kind: "rows", hashes: ["argon2-hash"] },
+    ]);
+    const STUCK_USER_ID = "22222222-2222-4333-8444-555555555555";
+
+    const stuck = getAccountState(STUCK_USER_ID);
+    // 等卡住的查询到了服务端，再发另一个账号的查询
+    await waitFor(() => server?.queries.length === 1);
+
+    // 只有一条连接时，这个查询要等卡住的那个超时，接近 3 秒才返回
+    const startedAt = Date.now();
+    await expect(getAccountState(USER_ID)).resolves.toBe("active");
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+
+    await expect(stuck).resolves.toBe("unknown");
+    // 取消请求要等驱动另开一条连接才到得了服务端
+    await waitFor(() => server?.cancelRequests() === 1);
+  });
+
   it("查询一直不返回时，3 秒后得到 unknown，并向数据库发出取消请求", async () => {
     const { getAccountState, ACCOUNT_STATE_TIMEOUT_MS } = await loadModuleWith([
       { kind: "hang" },
