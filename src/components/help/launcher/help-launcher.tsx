@@ -2,7 +2,13 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, MessagesSquare, type LucideIcon } from "lucide-react";
 
@@ -69,6 +75,46 @@ const SUB_ACTIONS: SubAction[] = [
 // hover-intent 延迟收起 ms(防鼠标穿越 gap 时立刻 collapse)
 const COLLAPSE_DELAY_MS = 200;
 
+// 红点 badge: 本地存的"上次看到 changelog 时间" < 当前 changelog 时间 → 显示。
+// “上次看到的时间”存在 localStorage 里，属于组件外部的状态，所以用 useSyncExternalStore 读：
+// 服务端和水合的那一次渲染按“没有红点”处理，水合后再读 localStorage。
+// 读不到 localStorage（例如浏览器禁用了）时返回 null，同样按“没有红点”处理。
+function readChangelogSeenAt(): number | null {
+  try {
+    return Number(localStorage.getItem(CHANGELOG_SEEN_KEY) ?? "0");
+  } catch {
+    return null;
+  }
+}
+
+function hasUnreadChangelog(): boolean {
+  const seenAt = readChangelogSeenAt();
+  return (
+    seenAt !== null &&
+    LATEST_CHANGELOG_AT !== 0 &&
+    seenAt < LATEST_CHANGELOG_AT
+  );
+}
+
+const unreadListeners = new Set<() => void>();
+
+function subscribeUnreadChangelog(onChange: () => void): () => void {
+  unreadListeners.add(onChange);
+  return () => {
+    unreadListeners.delete(onChange);
+  };
+}
+
+/** 把当前 changelog 时间记为“已看”，再通知订阅方重新读 localStorage。 */
+function markChangelogSeenInStorage(): void {
+  try {
+    localStorage.setItem(CHANGELOG_SEEN_KEY, String(LATEST_CHANGELOG_AT));
+  } catch {
+    // ignore
+  }
+  unreadListeners.forEach((onChange) => onChange());
+}
+
 export function HelpLauncher() {
   const pathname = usePathname();
   const router = useRouter();
@@ -76,7 +122,11 @@ export function HelpLauncher() {
   const [hoveredSub, setHoveredSub] = useState<string | null>(null);
   const [showFirstTip, setShowFirstTip] = useState(false);
   const [waving, setWaving] = useState(false);
-  const [hasUnread, setHasUnread] = useState(false);
+  const hasUnread = useSyncExternalStore(
+    subscribeUnreadChangelog,
+    hasUnreadChangelog,
+    () => false,
+  );
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // hover-intent: 鼠标进入容器立即取消待执行的收起
@@ -99,30 +149,15 @@ export function HelpLauncher() {
   // 卸载时清理 timer
   useEffect(() => () => cancelClose(), [cancelClose]);
 
-  // 红点 badge: 本地存的"上次看到 changelog 时间" < 当前 changelog 时间 → 显示
-  useEffect(() => {
-    if (LATEST_CHANGELOG_AT === 0) {
-      setHasUnread(false);
-      return;
-    }
-    try {
-      const seenAt = Number(localStorage.getItem(CHANGELOG_SEEN_KEY) ?? "0");
-      setHasUnread(seenAt < LATEST_CHANGELOG_AT);
-    } catch {
-      setHasUnread(false);
-    }
-  }, []);
-
   // first-tip: 终身一次,5 秒后弹,3 秒后收
   useEffect(() => {
     let dismissTimer: ReturnType<typeof setTimeout> | undefined;
-    let openTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       if (localStorage.getItem(FIRST_TIP_KEY)) return;
     } catch {
       return;
     }
-    openTimer = setTimeout(() => {
+    const openTimer = setTimeout(() => {
       setShowFirstTip(true);
       try {
         localStorage.setItem(FIRST_TIP_KEY, "1");
@@ -212,12 +247,7 @@ export function HelpLauncher() {
   // 跳 /help 时同步红点为"已看"
   const markChangelogSeen = useCallback(() => {
     if (LATEST_CHANGELOG_AT === 0) return;
-    try {
-      localStorage.setItem(CHANGELOG_SEEN_KEY, String(LATEST_CHANGELOG_AT));
-      setHasUnread(false);
-    } catch {
-      // ignore
-    }
+    markChangelogSeenInStorage();
   }, []);
 
   // /help 内不显示自身

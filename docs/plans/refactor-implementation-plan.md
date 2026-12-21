@@ -1998,7 +1998,7 @@ npx tsc --noEmit
 ```typescript
 import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 
-const ENCRYPTION_KEY = process.env.PLUGIN_ENCRYPTION_KEY || "default-32-byte-key-for-dev-000";
+const ENCRYPTION_KEY = process.env.PLUGIN_ENCRYPTION_KEY || "<已移除>";
 const ALGORITHM = "aes-256-cbc";
 
 export function encrypt(text: string): string {

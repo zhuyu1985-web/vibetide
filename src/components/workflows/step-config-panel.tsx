@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { WorkflowStepDef } from "@/db/schema/workflows";
 import {
   Sheet,
@@ -135,7 +135,13 @@ export function StepConfigPanel({
   const [outputAction, setOutputAction] = useState<string>("");
 
   // Sync local state when the step prop changes
-  useEffect(() => {
+  // 在渲染期间比较这次的 step 和上一次的，变了就把本地表单同步成这个步骤的字段。
+  // 初值用 undefined，这样首次渲染也会走一遍（挂载时就带着 step 的话表单要填上它的字段）。
+  const [prevStep, setPrevStep] = useState<WorkflowStepDef | null | undefined>(
+    undefined,
+  );
+  if (step !== prevStep) {
+    setPrevStep(step);
     if (step) {
       setName(step.name);
       // Handle backward compat: old "employee" type maps to "skill"
@@ -143,7 +149,7 @@ export function StepConfigPanel({
       setSkillSlug(step.config?.skillSlug ?? "");
       setOutputAction(step.config?.outputAction ?? "");
     }
-  }, [step]);
+  }
 
   function handleSave() {
     if (!step) return;

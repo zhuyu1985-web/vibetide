@@ -103,8 +103,8 @@ export default function RolesClient({
         });
       }
       setDialogOpen(false);
-    } catch (err: any) {
-      setError(err.message || "操作失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "操作失败");
     } finally {
       setLoading(false);
     }
@@ -120,8 +120,8 @@ export default function RolesClient({
     try {
       await deleteRole(deleteTarget.id);
       setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error(err.message || "删除失败");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除失败");
     } finally {
       setDeleting(false);
     }

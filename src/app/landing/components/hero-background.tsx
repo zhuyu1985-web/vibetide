@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   motion,
   useMotionValue,
   useReducedMotion,
   useSpring,
 } from "framer-motion";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 
 /* ── particle system ───────────────────────────────────────────── */
 
@@ -52,7 +53,7 @@ export function HeroBackground() {
   const particlesRef = useRef<Particle[]>([]);
   const mouseRef = useRef({ x: -9999, y: -9999 });
   const rafRef = useRef(0);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const prefersReducedMotion = useReducedMotion();
 
   // cursor glow – spring-driven for smooth trailing
@@ -63,7 +64,6 @@ export function HeroBackground() {
 
   /* ── canvas animation loop ───────────────────────────────── */
   useEffect(() => {
-    setMounted(true);
     if (prefersReducedMotion) return;
 
     const canvas = canvasRef.current;

@@ -3,8 +3,12 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { organizations, userProfiles } from "@/db/schema";
-import { hashPassword } from "@/lib/auth/hash";
 import type { SessionPayload } from "@/lib/auth/session";
+import {
+  isAccountActive,
+  SSO_ALGO,
+  SSO_PASSWORD_HASH,
+} from "@/lib/auth/password-hash";
 import {
   fetchCmcGroupUser,
 } from "@/lib/auth/cmc-console-client";
@@ -36,6 +40,14 @@ export class SsoIdentityError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SsoIdentityError";
+  }
+}
+
+/** 免登对应的账号已停用。路由按它给出比“免登失败”更具体的提示。 */
+export class SsoAccountDisabledError extends SsoIdentityError {
+  constructor(message: string) {
+    super(message);
+    this.name = "SsoAccountDisabledError";
   }
 }
 
@@ -115,10 +127,6 @@ export async function resolveSsoIdentity(
   };
 }
 
-function getSsoDefaultPassword(): string {
-  return process.env.CMC_SSO_DEFAULT_PASSWORD?.trim() || "@.Mcloud2026";
-}
-
 async function getDefaultOrganizationId(): Promise<string> {
   const defaultOrg = await db.query.organizations.findFirst({
     orderBy: (o, { asc }) => [asc(o.createdAt)],
@@ -135,29 +143,57 @@ async function findUserByPhoneHash(phoneHash: string) {
   });
 }
 
+type ExistingUserProfile = NonNullable<
+  Awaited<ReturnType<typeof findUserByPhoneHash>>
+>;
+
+/**
+ * 已有账号能否免登进入。停用账号和没有关联组织的账号都拒绝，其余账号返回会话。
+ */
+function sessionForExistingUser(user: ExistingUserProfile): SessionPayload {
+  if (!isAccountActive(user)) {
+    throw new SsoAccountDisabledError("该账号已停用，请联系管理员");
+  }
+  if (!user.organizationId) {
+    throw new SsoIdentityError("账号未关联组织，请联系管理员");
+  }
+
+  return {
+    id: user.id,
+    organizationId: user.organizationId,
+    displayName: user.displayName,
+    isSuperAdmin: user.isSuperAdmin,
+  };
+}
+
+/** 已有账号免登进入：记录登录时间后返回会话。 */
+async function loginExistingUser(
+  user: ExistingUserProfile,
+): Promise<SessionPayload> {
+  const session = sessionForExistingUser(user);
+  await db
+    .update(userProfiles)
+    .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+    .where(eq(userProfiles.id, user.id));
+
+  return session;
+}
+
+/**
+ * 按手机号查重哈希找到已有账号并进入；找不到时在默认组织里新建一个免登账号。
+ * 已有账号停用（password_hash 为 NULL）或没有关联组织时抛错，不会新建账号。
+ */
 export async function findOrProvisionUserByPhone(
   identity: Pick<SsoIdentity, "displayName" | "phone">,
 ): Promise<SessionPayload> {
   const phoneHash = hashPhone(identity.phone);
   const existing = await findUserByPhoneHash(phoneHash);
-
-  if (existing?.organizationId && existing.passwordHash) {
-    await db
-      .update(userProfiles)
-      .set({ lastLoginAt: new Date(), updatedAt: new Date() })
-      .where(eq(userProfiles.id, existing.id));
-
-    return {
-      id: existing.id,
-      organizationId: existing.organizationId,
-      displayName: existing.displayName,
-      isSuperAdmin: existing.isSuperAdmin,
-    };
+  if (existing) {
+    return loginExistingUser(existing);
   }
 
   const organizationId = await getDefaultOrganizationId();
   const userId = randomUUID();
-  const passwordHash = await hashPassword(getSsoDefaultPassword());
   const storedPhone = preparePhoneForStorage(identity.phone);
 
   try {
@@ -168,24 +204,17 @@ export async function findOrProvisionUserByPhone(
       email: null,
       phone: storedPhone.phone,
       phoneHash: storedPhone.phoneHash,
-      passwordHash,
-      passwordHashAlgo: "argon2id",
+      // 免登账号没有口令：口令字段写哨兵值、算法标记为 sso，口令登录会被拒绝。
+      passwordHash: SSO_PASSWORD_HASH,
+      passwordHashAlgo: SSO_ALGO,
     });
   } catch {
+    // 同一个手机号并发免登时，后到的插入会撞上 phone_hash 唯一约束，改用先建好的账号。
     const raced = await findUserByPhoneHash(phoneHash);
-    if (raced?.organizationId && raced.passwordHash) {
-      await db
-        .update(userProfiles)
-        .set({ lastLoginAt: new Date(), updatedAt: new Date() })
-        .where(eq(userProfiles.id, raced.id));
-
-      return {
-        id: raced.id,
-        organizationId: raced.organizationId,
-        displayName: raced.displayName,
-        isSuperAdmin: raced.isSuperAdmin,
-      };
+    if (raced) {
+      return loginExistingUser(raced);
     }
+
     throw new SsoIdentityError("自动注册失败，请稍后重试");
   }
 

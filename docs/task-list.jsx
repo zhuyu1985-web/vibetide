@@ -150,7 +150,7 @@ export default function TaskList() {
   const [searchText, setSearchText] = useState("");
   const [viewMode, setViewMode] = useState("list"); // list | card
   const [selectedTask, setSelectedTask] = useState(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);

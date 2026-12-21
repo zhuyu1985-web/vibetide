@@ -50,7 +50,7 @@ export interface WorkflowStepDef {
      */
     domainId?: string | null;
     outputAction?: string;
-    parameters: Record<string, any>;
+    parameters: Record<string, unknown>;
     description?: string;
     /** @deprecated kept for backward compat with old data */
     employeeSlug?: string;

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 
 interface Particle {
   id: number;
@@ -15,9 +16,12 @@ interface Particle {
 }
 
 const COLORS = ["#0A84FF", "#38bdf8", "#22d3ee", "#2dd4bf"];
+/** 触屏（粗指针）设备上没有鼠标位置可跟，整套光效不渲染。 */
+const COARSE_POINTER_QUERY = "(pointer: coarse)";
 
 export function CursorGlow() {
-  const [isTouchDevice, setIsTouchDevice] = useState(true);
+  // 首屏（服务端和水合的那一次渲染）先按触屏设备处理，不渲染；水合后再按真实设备判断。
+  const isTouchDevice = useMediaQuery(COARSE_POINTER_QUERY, true);
   const [particles, setParticles] = useState<Particle[]>([]);
   const particleIdRef = useRef(0);
   const lastParticleTimeRef = useRef(0);
@@ -76,12 +80,10 @@ export function CursorGlow() {
   );
 
   useEffect(() => {
-    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
-    setIsTouchDevice(isCoarse);
-    if (isCoarse) return;
+    if (isTouchDevice) return;
     window.addEventListener("mousemove", handleMouseMove);
     return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, [handleMouseMove]);
+  }, [isTouchDevice, handleMouseMove]);
 
   useEffect(() => {
     if (particles.length === 0) return;

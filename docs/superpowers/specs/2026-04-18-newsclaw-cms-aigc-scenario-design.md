@@ -1029,9 +1029,9 @@ id | article_id | cms_article_id | state | last_req | last_res | attempts | sche
 
 # CMS
 CMS_HOST=https://console.demo.chinamcloud.cn/cmsback
-CMS_LOGIN_CMC_ID=ac51d9649c03fa148b0a6d150e29de12
-CMS_LOGIN_CMC_TID=267afa81ecd99962ef229c4bdcc1b33f
-CMS_TENANT_ID=ca37d5448dbf436626c4333df819ec6d
+CMS_LOGIN_CMC_ID=<已移除>
+CMS_LOGIN_CMC_TID=<已移除>
+CMS_TENANT_ID=<已移除>
 CMS_USERNAME=superAdmin
 CMS_DEFAULT_COVER_URL=https://.../default-cover.jpg
 CMS_TIMEOUT_MS=15000

@@ -1,10 +1,16 @@
 import { createHmac } from "node:crypto";
-import { decrypt, encrypt } from "@/lib/crypto";
+import { decrypt, encrypt, resolveSecretKey } from "@/lib/crypto";
 
-const PHONE_HASH_KEY =
-  process.env.PHONE_HASH_KEY ||
-  process.env.PLUGIN_ENCRYPTION_KEY ||
-  "default-32-byte-key-for-dev-0000";
+/**
+ * 手机号查重哈希（user_profiles.phone_hash）的 HMAC 密钥。
+ * PHONE_HASH_KEY 优先，没配时沿用 PLUGIN_ENCRYPTION_KEY；开发环境的兜底值也与它相同。
+ * 生产环境两个都没配时模块加载就抛错——这时 @/lib/crypto 会先因为缺 PLUGIN_ENCRYPTION_KEY 抛错。
+ * 换密钥以后已有账号的 phone_hash 对不上，手机号登录和免登都会找不到账号。
+ */
+const PHONE_HASH_KEY = resolveSecretKey(
+  ["PHONE_HASH_KEY", "PLUGIN_ENCRYPTION_KEY"],
+  "它用来计算手机号的查重哈希",
+);
 
 /** iv:ciphertext hex — 与 crypto.ts encrypt 输出一致 */
 const ENCRYPTED_PHONE_PATTERN = /^[0-9a-f]{32}:[0-9a-f]+$/i;

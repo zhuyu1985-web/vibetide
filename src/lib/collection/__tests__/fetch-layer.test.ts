@@ -34,7 +34,7 @@ describe("fetchWithPolicy", () => {
 
   it("does not retry when error is marked non-retryable", async () => {
     const err = new Error("400 Bad Request");
-    (err as any).nonRetryable = true;
+    (err as Error & { nonRetryable: boolean }).nonRetryable = true;
     const fn = vi.fn().mockRejectedValue(err);
     await expect(
       fetchWithPolicy(fn, { ...DEFAULT_FETCH_POLICY, maxAttempts: 5, baseDelayMs: 1, jitter: false }),

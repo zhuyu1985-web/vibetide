@@ -86,9 +86,6 @@ export function ExternalPublishPanel({
   articleLanguage,
   existingPublications,
 }: ExternalPublishPanelProps) {
-  // 中文稿件不展示面板
-  if (articleLanguage !== "en") return null;
-
   const [selected, setSelected] = useState<Record<PlatformKey, boolean>>({
     twitter: true,
     instagram: false,
@@ -97,6 +94,9 @@ export function ExternalPublishPanel({
   });
   const [isPending, startTransition] = useTransition();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // 中文稿件不展示面板。提前返回要放在所有 hook 之后，否则稿件语种变化时 hook 的调用次数会变。
+  if (articleLanguage !== "en") return null;
 
   const togglePlatform = (key: PlatformKey, next: boolean) => {
     setSelected((prev) => ({ ...prev, [key]: next }));

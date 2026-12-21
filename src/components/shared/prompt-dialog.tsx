@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
   Dialog,
@@ -45,10 +45,20 @@ export function PromptDialog({
 }: PromptDialogProps) {
   const [value, setValue] = useState(defaultValue);
 
-  // 每次打开时同步默认值
-  useEffect(() => {
+  // 每次打开时同步默认值（打开期间默认值变了也同步）。
+  // 在渲染期间比较这次的“是否打开 + 默认值”和上一次的；初值是 null，所以首次渲染也会走一遍。
+  const [syncedFor, setSyncedFor] = useState<{
+    open: boolean;
+    defaultValue: string;
+  } | null>(null);
+  if (
+    !syncedFor ||
+    syncedFor.open !== open ||
+    syncedFor.defaultValue !== defaultValue
+  ) {
+    setSyncedFor({ open, defaultValue });
     if (open) setValue(defaultValue);
-  }, [open, defaultValue]);
+  }
 
   const submit = () => {
     onConfirm(value);
