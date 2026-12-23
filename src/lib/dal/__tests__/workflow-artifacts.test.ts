@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import {
@@ -13,7 +13,9 @@ import {
 } from "../workflow-artifacts";
 import { eq } from "drizzle-orm";
 
-describe("DAL workflow-artifacts", () => {
+import { describeWithTestDatabase } from "@/db/__tests__/test-database";
+
+describeWithTestDatabase("DAL workflow-artifacts", () => {
   const orgId = randomUUID();
   const employeeId = randomUUID();
   const missionId = randomUUID();

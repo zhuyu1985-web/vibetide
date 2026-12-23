@@ -1124,7 +1124,7 @@ export function isArchiveDedupOnlyResult(result: unknown): boolean {
   return available.length > 0;
 }
 
-function detectIOContamination(
+export function detectIOContamination(
   params: Record<string, unknown> | null | undefined,
   result: unknown,
   toolName?: string | null,

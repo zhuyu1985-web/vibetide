@@ -5,6 +5,7 @@ import {
   findOrProvisionUserByPhone,
   resolveSsoIdentity,
   safeNextPath,
+  SsoAccountDisabledError,
   SsoIdentityError,
 } from "@/lib/auth/cmc-sso";
 
@@ -31,7 +32,11 @@ export async function GET(request: NextRequest) {
     }
 
     const loginUrl = absoluteUrl(request, "/login");
-    loginUrl.searchParams.set("error", "sso_failed");
+    // 账号已停用时带 sso_disabled，登录页据此显示具体原因；其余情况都按免登失败处理。
+    loginUrl.searchParams.set(
+      "error",
+      err instanceof SsoAccountDisabledError ? "sso_disabled" : "sso_failed",
+    );
     if (next !== "/home") {
       loginUrl.searchParams.set("next", next);
     }

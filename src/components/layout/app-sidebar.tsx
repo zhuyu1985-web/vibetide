@@ -29,11 +29,13 @@ import {
 } from "@/components/ui/tooltip";
 import { MountGate } from "@/components/shared/mount-gate";
 import { cn } from "@/lib/utils";
-import { MENU_PERMISSION_MAP } from "@/lib/rbac-constants";
 import {
   DASHBOARD_MORE_ITEMS,
   DASHBOARD_NAV_ITEMS,
   DASHBOARD_SHOW_MORE_ENTRY,
+  canOpenAdminMenu,
+  canSeeNavItem,
+  filterVisibleNavItems,
   type DashboardNavItem,
   type DashboardSubItem,
 } from "@/lib/dashboard-navigation";
@@ -384,23 +386,15 @@ export function AppSidebar({
   expanded?: boolean;
 }) {
   const pathname = usePathname();
-  const hasAllPerms = permissions.length === 0;
-  const canAccessAdmin =
-    hasAllPerms ||
-    permissions.includes("system:manage_users") ||
-    permissions.includes("system:manage_orgs") ||
-    permissions.includes("system:manage_roles");
+  // 权限列表为空表示这个账号没有角色，或者权限资料没有读出来。
+  // 这时只显示不要求权限的入口，不显示“设置”按钮。
+  const canAccessAdmin = canOpenAdminMenu(permissions);
 
   function canSeeItem(href: string) {
-    if (hasAllPerms) return true;
-    const perm = MENU_PERMISSION_MAP[href];
-    return !perm || permissions.includes(perm);
+    return canSeeNavItem(permissions, href);
   }
 
-  const visibleNav = DASHBOARD_NAV_ITEMS.filter((item) => {
-    if (item.children) return item.children.some((c) => canSeeItem(c.href));
-    return canSeeItem(item.href);
-  });
+  const visibleNav = filterVisibleNavItems(DASHBOARD_NAV_ITEMS, permissions);
 
   const visibleMore = DASHBOARD_MORE_ITEMS.filter((i) => canSeeItem(i.href));
 

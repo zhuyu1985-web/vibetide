@@ -114,8 +114,8 @@ export default function UsersClient({
     try {
       await createUser(createForm);
       setCreateOpen(false);
-    } catch (err: any) {
-      setError(err.message || "创建失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建失败");
     } finally {
       setLoading(false);
     }
@@ -140,8 +140,8 @@ export default function UsersClient({
     try {
       await updateUser(editUser.id, editForm);
       setEditOpen(false);
-    } catch (err: any) {
-      setError(err.message || "更新失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新失败");
     } finally {
       setLoading(false);
     }
@@ -167,8 +167,8 @@ export default function UsersClient({
         roleUser.organizationId || currentOrgId
       );
       setRoleDialogOpen(false);
-    } catch (err: any) {
-      setActionError(err.message || "分配失败");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "分配失败");
     } finally {
       setLoading(false);
     }
@@ -191,7 +191,7 @@ export default function UsersClient({
     setConfirmAction({
       type: "deactivate",
       title: "停用用户",
-      description: `确定停用用户「${user.displayName}」吗？停用后该用户将无法登录系统。`,
+      description: `确定停用用户「${user.displayName}」吗？停用后该用户将无法登录系统，已经登录的会话会在下一次请求时失效并回到登录页。`,
       onConfirm: async () => {
         await deactivateUser(user.id);
       },
@@ -204,8 +204,8 @@ export default function UsersClient({
     try {
       await confirmAction.onConfirm();
       setConfirmAction(null);
-    } catch (err: any) {
-      setActionError(err.message || "操作失败");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "操作失败");
       setConfirmAction(null);
     } finally {
       setLoading(false);
@@ -274,6 +274,7 @@ export default function UsersClient({
                 )}
               </div>
               <div className="text-xs text-muted-foreground flex items-center gap-3 mt-0.5">
+                {user.email && <span className="truncate">{user.email}</span>}
                 {user.organizationName && <span>{user.organizationName}</span>}
                 <span>
                   加入于{" "}
@@ -383,8 +384,8 @@ export default function UsersClient({
                 onChange={(e) =>
                   setCreateForm({ ...createForm, password: e.target.value })
                 }
-                placeholder="至少 6 位"
-                minLength={6}
+                placeholder="至少 8 位"
+                minLength={8}
                 required
               />
             </div>

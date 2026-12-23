@@ -92,13 +92,17 @@ export function KnowledgePipeline() {
   const inView = useInView(ref, { once: false, amount: 0.3 });
   const [activeStep, setActiveStep] = useState(-1);
 
-  useEffect(() => {
-    if (!inView) {
-      setActiveStep(-1);
-      return;
-    }
-
+  // 进入或离开视口都回到未开始的状态；进入后由下面的定时器逐步点亮。
+  // 在渲染期间比较这次的 inView 和上一次的，变了才重置步骤。
+  const [prevInView, setPrevInView] = useState(inView);
+  if (inView !== prevInView) {
+    setPrevInView(inView);
     setActiveStep(-1);
+  }
+
+  useEffect(() => {
+    if (!inView) return;
+
     const timer = setInterval(() => {
       setActiveStep((prev) => {
         if (prev >= KNOWLEDGE_PIPELINE.length - 1) {

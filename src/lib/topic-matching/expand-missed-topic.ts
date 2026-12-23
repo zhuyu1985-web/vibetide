@@ -142,9 +142,9 @@ export async function expandMissedTopic(params: {
   return { expanded, totalRelated: nextRelated.length };
 }
 
-function extractKeywords(title: string): string[] {
+export function extractKeywords(title: string): string[] {
   if (!title) return [];
-  const cleaned = title.replace(/[，。、：；！？（）【】《》""''—\-,.!?()\[\]<>:"]/g, " ").trim();
+  const cleaned = title.replace(/[，。、：；！？（）【】《》“”‘’""''—\-,.!?()\[\]<>:"]/g, " ").trim();
   const tokens = cleaned.split(/\s+/).filter((t) => t.length >= 2);
   const grams: string[] = [];
   for (const tk of tokens) {

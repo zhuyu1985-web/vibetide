@@ -25,6 +25,20 @@ export interface FindMatchesResult {
   cached: boolean;
 }
 
+/**
+ * ai_analysis 这一列还放着对比分析页（/api/topic-compare/analyze）保存的多维度分析，
+ * 所以只替换其中的主题概括，其余内容原样保留。
+ */
+function withOverallTopic(existing: unknown, overallTopic: string): Record<string, unknown> {
+  const kept =
+    existing !== null &&
+    typeof existing === "object" &&
+    !Array.isArray(existing)
+      ? (existing as Record<string, unknown>)
+      : {};
+  return { ...kept, overallTopic };
+}
+
 export async function findSameTopicMatches(params: {
   orgId: string;
   myPostId: string;
@@ -40,32 +54,33 @@ export async function findSameTopicMatches(params: {
     .limit(1);
   if (!post) throw new Error("作品不存在或无权访问");
 
+  // 已有的匹配记录：有效期内直接返回；重新匹配时保留其中除主题概括以外的分析内容
+  const [existing] = await db
+    .select()
+    .from(topicMatches)
+    .where(eq(topicMatches.myPostId, myPostId))
+    .limit(1);
+
   // 命中缓存短路
-  if (!forceRefresh) {
-    const [existing] = await db
-      .select()
-      .from(topicMatches)
-      .where(eq(topicMatches.myPostId, myPostId))
-      .limit(1);
-    if (
-      existing &&
-      existing.expiresAt &&
-      existing.expiresAt.getTime() > Date.now()
-    ) {
-      const ids = (existing.benchmarkPostIds as string[]) ?? [];
-      const reasons = (existing.matchedReasons as Array<{
-        benchmarkPostId: string;
-        similarityScore: number;
-        reason: string;
-      }>) ?? [];
-      return {
-        myPostId,
-        matchCount: ids.length,
-        matches: reasons,
-        overallTopic: (existing.aiAnalysis as { overallTopic?: string } | null)?.overallTopic ?? "",
-        cached: true,
-      };
-    }
+  if (
+    !forceRefresh &&
+    existing &&
+    existing.expiresAt &&
+    existing.expiresAt.getTime() > Date.now()
+  ) {
+    const ids = (existing.benchmarkPostIds as string[]) ?? [];
+    const reasons = (existing.matchedReasons as Array<{
+      benchmarkPostId: string;
+      similarityScore: number;
+      reason: string;
+    }>) ?? [];
+    return {
+      myPostId,
+      matchCount: ids.length,
+      matches: reasons,
+      overallTopic: (existing.aiAnalysis as { overallTopic?: string } | null)?.overallTopic ?? "",
+      cached: true,
+    };
   }
 
   // 召回候选
@@ -113,39 +128,29 @@ export async function findSameTopicMatches(params: {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 2 * 3600 * 1000); // 2h
 
+  // 由这次匹配决定的各列，首次写入和重新匹配写同一份取值
+  const matchedValues = {
+    benchmarkPostIds: matchedIds,
+    matchCount: matchedIds.length,
+    similarityScore: matchedFromLLM.matched.length
+      ? matchedFromLLM.matched.reduce((s, m) => s + m.similarityScore, 0) /
+        matchedFromLLM.matched.length
+      : 0,
+    matchedBy: "llm",
+    matchedReasons,
+    aiAnalysis: withOverallTopic(existing?.aiAnalysis, matchedFromLLM.overallTopic),
+    aiAnalysisSource: "benchmark_posts",
+    aiAnalysisAt: now,
+    expiresAt,
+  };
+
   // upsert topic_matches
   await db
     .insert(topicMatches)
-    .values({
-      organizationId: orgId,
-      myPostId,
-      benchmarkPostIds: matchedIds,
-      matchCount: matchedIds.length,
-      similarityScore: matchedFromLLM.matched.length
-        ? matchedFromLLM.matched.reduce((s, m) => s + m.similarityScore, 0) /
-          matchedFromLLM.matched.length
-        : 0,
-      matchedBy: "llm",
-      matchedReasons,
-      aiAnalysis: { overallTopic: matchedFromLLM.overallTopic },
-      aiAnalysisSource: "benchmark_posts",
-      aiAnalysisAt: now,
-      expiresAt,
-    })
+    .values({ organizationId: orgId, myPostId, ...matchedValues })
     .onConflictDoUpdate({
       target: topicMatches.myPostId,
-      set: {
-        benchmarkPostIds: matchedIds,
-        matchCount: matchedIds.length,
-        similarityScore: matchedFromLLM.matched.length
-          ? matchedFromLLM.matched.reduce((s, m) => s + m.similarityScore, 0) /
-            matchedFromLLM.matched.length
-          : 0,
-        matchedReasons,
-        aiAnalysisAt: now,
-        expiresAt,
-        updatedAt: now,
-      },
+      set: { ...matchedValues, updatedAt: now },
     });
 
   return {

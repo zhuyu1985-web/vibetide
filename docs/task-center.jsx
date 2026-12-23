@@ -46,6 +46,30 @@ const getAgent = (id) => AGENTS.find((a) => a.id === id);
 const statusLabel = (s) => ({ done: "已完成", working: "执行中", waiting: "等待中", locked: "未解锁", coordinating: "统筹中", idle: "待命" }[s] || s);
 const statusColor = (s) => ({ done: "#10B981", working: "#00D4FF", waiting: "#F59E0B", locked: "#64748B", coordinating: "#FF6B35", idle: "#64748B" }[s] || "#64748B");
 
+const stampMessage = (msg) => ({ ...msg, ts: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) });
+
+// time 为 0 的消息在挂载时就要显示，所以放进 messages 的初始值；其余的由定时器在各自的 time 到达时追加。
+const firstTimedIndex = MESSAGES_POOL.findIndex((m) => m.time > 0);
+const MESSAGES_AT_MOUNT = MESSAGES_POOL.slice(0, firstTimedIndex === -1 ? MESSAGES_POOL.length : firstTimedIndex);
+
+// 自动解锁：依赖的任务都已完成时，把 waiting / locked 的任务改成 working。
+// 任务的 status 只会在下面的进度定时器里变成 done，所以在那个定时器更新 tasks 的同一次 setState 里
+// 调用这个函数。没有需要解锁的就原样返回。
+const unlockReadyTasks = (list) => {
+  let changed = false;
+  const next = list.map((t) => {
+    if (t.status === "waiting" || t.status === "locked") {
+      const depsComplete = t.deps.every((d) => list.find((x) => x.id === d)?.status === "done");
+      if (depsComplete && t.status !== "working") {
+        changed = true;
+        return { ...t, status: "working", progress: 0 };
+      }
+    }
+    return t;
+  });
+  return changed ? next : list;
+};
+
 // ── Components ────────────────────────────────────────────
 const Pulse = ({ color, size = 8 }) => (
   <span style={{ position: "relative", display: "inline-block", width: size, height: size, marginRight: 6 }}>
@@ -56,65 +80,48 @@ const Pulse = ({ color, size = 8 }) => (
 
 export default function TaskCenter() {
   const [tasks, setTasks] = useState(TASKS_INIT);
-  const [messages, setMessages] = useState([]);
-  const [msgIndex, setMsgIndex] = useState(0);
+  const [messages, setMessages] = useState(() => MESSAGES_AT_MOUNT.map(stampMessage));
   const [selectedTask, setSelectedTask] = useState(null);
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [activeTab, setActiveTab] = useState("board"); // board | messages
-  const [elapsedSec, setElapsedSec] = useState(0);
   const msgEndRef = useRef(null);
   const currentPhase = 3;
 
-  // Simulate message stream
+  // Simulate message stream. 秒数和“下一条该发第几条”只有这个定时器用，所以放在 effect 里面，
+  // 不放进 state：那样要再写一个 effect 在 state 变化时同步调用 setState。
   useEffect(() => {
+    let sec = 0;
+    let next = MESSAGES_AT_MOUNT.length;
     const timer = setInterval(() => {
-      setElapsedSec((p) => p + 1);
+      sec += 1;
+      if (next < MESSAGES_POOL.length && sec >= MESSAGES_POOL[next].time) {
+        // 先取出这一条再排进 setState：更新函数是 React 稍后才调用的，那时 next 已经加过 1
+        const msg = stampMessage(MESSAGES_POOL[next]);
+        setMessages((p) => [...p, msg]);
+        next += 1;
+      }
     }, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if (msgIndex < MESSAGES_POOL.length && elapsedSec >= MESSAGES_POOL[msgIndex].time) {
-      const msg = { ...MESSAGES_POOL[msgIndex], ts: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) };
-      setMessages((p) => [...p, msg]);
-      setMsgIndex((p) => p + 1);
-    }
-  }, [elapsedSec, msgIndex]);
-
-  // Simulate task progress
+  // Simulate task progress. 任务到 100% 变成 done；依赖都完成的任务在同一次 setState 里解锁。
   useEffect(() => {
     const timer = setInterval(() => {
       setTasks((prev) =>
-        prev.map((t) => {
-          if (t.status === "working" && t.progress < 100) {
-            const newP = Math.min(100, t.progress + Math.random() * 3);
-            if (newP >= 100) return { ...t, progress: 100, status: "done" };
-            return { ...t, progress: Math.round(newP) };
-          }
-          return t;
-        })
+        unlockReadyTasks(
+          prev.map((t) => {
+            if (t.status === "working" && t.progress < 100) {
+              const newP = Math.min(100, t.progress + Math.random() * 3);
+              if (newP >= 100) return { ...t, progress: 100, status: "done" };
+              return { ...t, progress: Math.round(newP) };
+            }
+            return t;
+          }),
+        ),
       );
     }, 800);
     return () => clearInterval(timer);
   }, []);
-
-  // Auto-unlock tasks when deps are done
-  useEffect(() => {
-    setTasks((prev) => {
-      let changed = false;
-      const next = prev.map((t) => {
-        if (t.status === "waiting" || t.status === "locked") {
-          const depsComplete = t.deps.every((d) => prev.find((x) => x.id === d)?.status === "done");
-          if (depsComplete && t.status !== "working") {
-            changed = true;
-            return { ...t, status: "working", progress: 0 };
-          }
-        }
-        return t;
-      });
-      return changed ? next : prev;
-    });
-  }, [tasks]);
 
   useEffect(() => {
     msgEndRef.current?.scrollIntoView({ behavior: "smooth" });

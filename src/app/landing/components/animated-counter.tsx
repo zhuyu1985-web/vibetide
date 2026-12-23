@@ -59,14 +59,16 @@ export function AnimatedCounter({
 }: AnimatedCounterProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const isInView = useInView(ref, { once: false, margin: "-50px" });
-  const [animationKey, setAnimationKey] = useState(0);
-
-  useEffect(() => {
-    if (isInView) {
-      // Increment key to force remount of MotionNumber, restarting the animation
-      setAnimationKey((k) => k + 1);
-    }
-  }, [isInView]);
+  // 每次进入视口都把 key 加一，数字和后缀因此重新挂载，动画从头播放。
+  // 在渲染期间比较这次的 isInView 和上一次的，变了才改 key。
+  const [viewState, setViewState] = useState({ wasInView: false, key: 0 });
+  if (isInView !== viewState.wasInView) {
+    setViewState({
+      wasInView: isInView,
+      key: isInView ? viewState.key + 1 : viewState.key,
+    });
+  }
+  const animationKey = viewState.key;
 
   return (
     <span ref={ref} className={cn("inline-flex items-baseline", className)}>

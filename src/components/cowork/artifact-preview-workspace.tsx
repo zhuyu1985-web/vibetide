@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   ExternalLink,
   Download,
@@ -88,12 +88,20 @@ function DraftPreview({
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
+  // 父组件传来的产物变了（内容被别处更新）时，丢掉没保存的修改，回到预览状态。
+  // 在渲染期间比较这次的产物和上一次的；放在 effect 里的话会先按旧的编辑状态渲染一帧。
+  // （换了一篇产物的情况由外层的 key 处理，整个组件会重新挂载。）
+  const [loadedFrom, setLoadedFrom] = useState({
+    id: artifact.id,
+    content: artifact.content,
+  });
+  if (loadedFrom.id !== artifact.id || loadedFrom.content !== artifact.content) {
+    setLoadedFrom({ id: artifact.id, content: artifact.content });
     setContent(artifact.content);
     setStatus("saved");
     setError("");
     setMode("preview");
-  }, [artifact.id, artifact.content]);
+  }
 
   function save() {
     if (!artifact.editable || isPending) return;

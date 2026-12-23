@@ -646,7 +646,7 @@ export function EmployeeProfileClient({
                   暂无知识库
                 </h3>
                 <p className="text-xs text-gray-400 dark:text-gray-500">
-                  点击上方"添加知识库"按钮为 {employee.nickname} 绑定知识库
+                  点击上方&quot;添加知识库&quot;按钮为 {employee.nickname} 绑定知识库
                 </p>
               </div>
             </GlassCard>
@@ -790,7 +790,7 @@ export function EmployeeProfileClient({
                     </p>
                   )}
                   <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1">
-                    影响 AI 输出的语言风格，如"简洁高效"、"详细严谨"、"活泼亲切"等。
+                    影响 AI 输出的语言风格，如&quot;简洁高效&quot;、&quot;详细严谨&quot;、&quot;活泼亲切&quot;等。
                   </p>
                 </div>
                 <div>
@@ -1335,7 +1335,7 @@ export function EmployeeProfileClient({
                 </div>
               ) : (
                 <p className="text-center text-sm text-gray-400 dark:text-gray-500 py-4">
-                  暂无记忆记录，可通过"添加学习笔记"或"从反馈中学习"来积累
+                  暂无记忆记录，可通过&quot;添加学习笔记&quot;或&quot;从反馈中学习&quot;来积累
                 </p>
               )}
             </GlassCard>

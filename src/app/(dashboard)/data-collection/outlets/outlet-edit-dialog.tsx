@@ -120,7 +120,7 @@ export function OutletEditDialog({ outlet, onClose, onSaved }: Props) {
                   placeholder="人民日报社"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  同集团多个 outlet (如"人民日报"/"人民网"/"人民视频") 可填同一 groupName 便于聚合
+                  同集团多个 outlet (如&quot;人民日报&quot;/&quot;人民网&quot;/&quot;人民视频&quot;) 可填同一 groupName 便于聚合
                 </p>
               </div>
               <div className="space-y-1.5">
@@ -186,7 +186,7 @@ export function OutletEditDialog({ outlet, onClose, onSaved }: Props) {
             <div>
               <h3 className="text-sm font-medium text-muted-foreground">平台账号矩阵</h3>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                同一媒体可在多个平台上有账号;tikhub 采集器在"按账号"模式启动时
+                同一媒体可在多个平台上有账号;tikhub 采集器在&quot;按账号&quot;模式启动时
                 会用对应平台的识别符 (secUid / ghid / uid / userId) 拉取该账号的最新内容。
               </p>
             </div>

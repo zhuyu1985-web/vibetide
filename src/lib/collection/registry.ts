@@ -1,21 +1,21 @@
 import type { SourceAdapter } from "./types";
 
-const ADAPTER_REGISTRY = new Map<string, SourceAdapter<any>>();
+const ADAPTER_REGISTRY = new Map<string, SourceAdapter>();
 
-export function registerAdapter(adapter: SourceAdapter<any>): void {
+export function registerAdapter(adapter: SourceAdapter): void {
   if (ADAPTER_REGISTRY.has(adapter.type)) {
     throw new Error(`Adapter type "${adapter.type}" already registered`);
   }
   ADAPTER_REGISTRY.set(adapter.type, adapter);
 }
 
-export function getAdapter(type: string): SourceAdapter<any> {
+export function getAdapter(type: string): SourceAdapter {
   const adapter = ADAPTER_REGISTRY.get(type);
   if (!adapter) throw new Error(`Unknown source adapter type: "${type}"`);
   return adapter;
 }
 
-export function listAdapters(): SourceAdapter<any>[] {
+export function listAdapters(): SourceAdapter[] {
   return Array.from(ADAPTER_REGISTRY.values());
 }
 

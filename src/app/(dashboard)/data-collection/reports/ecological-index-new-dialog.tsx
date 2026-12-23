@@ -7,6 +7,7 @@
 // 实时预估: 选名单 / 切年份 → useTransition + previewScopeCoverage
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -250,12 +251,12 @@ export function EcologicalIndexNewDialog({
             {!hasScope ? (
               <p className="text-sm text-rose-600 dark:text-rose-400">
                 暂无媒体名单,请先到{" "}
-                <a
+                <Link
                   href="/data-collection/reports/resources"
                   className="underline"
                 >
                   资源管理
-                </a>{" "}
+                </Link>{" "}
                 上传 xlsx
               </p>
             ) : (
@@ -331,12 +332,12 @@ export function EcologicalIndexNewDialog({
             {!hasDataset ? (
               <p className="text-sm text-rose-600 dark:text-rose-400">
                 暂无活动数据集,请先到{" "}
-                <a
+                <Link
                   href="/data-collection/reports/resources?tab=datasets"
                   className="underline"
                 >
                   资源管理
-                </a>{" "}
+                </Link>{" "}
                 上传 xlsx
               </p>
             ) : (

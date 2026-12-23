@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -28,12 +28,16 @@ export function TopicGroupDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
+  // 每次打开时清空上一次输入的名称和报错。
+  // 在渲染期间比较这次的 open 和上一次的，变了才清；放在 effect 里的话会先按旧内容渲染一帧。
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setName("");
       setError(null);
     }
-  }, [open]);
+  }
 
   function handleSubmit() {
     setError(null);

@@ -174,7 +174,7 @@ export async function POST(req: Request) {
             maxOutputTokens: 2048,
           });
 
-          let text = result.text.trim();
+          const text = result.text.trim();
 
           // Detect if response is JSON (workflow generation) or conversation
           // Strip markdown code block if present

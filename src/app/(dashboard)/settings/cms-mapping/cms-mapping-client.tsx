@@ -110,7 +110,7 @@ function CatalogsTab({ cmsCatalogs }: { cmsCatalogs: CmsCatalogVm[] }) {
     return (
       <GlassCard variant="secondary" padding="md">
         <p className="text-sm text-muted-foreground">
-          本地未同步到任何 CMS 栏目。请先点"立即同步"。
+          本地未同步到任何 CMS 栏目。请先点&quot;立即同步&quot;。
         </p>
       </GlassCard>
     );

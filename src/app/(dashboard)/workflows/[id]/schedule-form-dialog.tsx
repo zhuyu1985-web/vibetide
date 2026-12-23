@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { CronExpressionParser } from "cron-parser";
 import {
   Dialog,
@@ -84,12 +84,19 @@ export function ScheduleFormDialog({
   const [isPending, startTransition] = useTransition();
 
   // 切换 editing 时重置表单
-  useEffect(() => {
+  // 在渲染期间比较这次的“是否打开 + 要编辑的任务”和上一次的，打开着的时候变了就重置。
+  // 初值是 null，这样首次渲染也会走一遍，和原来写在 effect 里的时机一致。
+  const [resetFor, setResetFor] = useState<{
+    open: boolean;
+    editing: ScheduledJob | null;
+  } | null>(null);
+  if (!resetFor || resetFor.open !== open || resetFor.editing !== editing) {
+    setResetFor({ open, editing });
     if (open) {
       setForm(buildInitialState(editing));
       setErrors({});
     }
-  }, [open, editing]);
+  }
 
   const inputFields = useMemo<InputFieldDef[]>(
     () => (workflow.inputFields ?? []) as InputFieldDef[],
