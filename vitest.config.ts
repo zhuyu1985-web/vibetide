@@ -7,7 +7,8 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.{ts,tsx}"],
     setupFiles: ["./vitest.setup.ts"],
-    // Integration tests hit local Supabase；冷启动 / 连接池压力下 5s 不够
+    // 连数据库的集成测试冷启动 / 连接池压力下 5s 不够。这些测试只连 TEST_DATABASE_URL 指向的测试库，
+    // 没有设置时整个文件被跳过并写明原因（见 src/db/__tests__/test-database.ts）
     testTimeout: 30000,
     hookTimeout: 30000,
     coverage: {

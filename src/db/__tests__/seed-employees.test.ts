@@ -1,7 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { it, expect } from "vitest";
 import { db } from "@/db";
 import { aiEmployees, employeeSkills, skills } from "@/db/schema";
 import { eq } from "drizzle-orm";
+
+import { describeWithTestDatabase } from "@/db/__tests__/test-database";
 
 /**
  * 验证 A6 Phase 1: xiaoyan 学术研究员 + 3 件套 core skill 已 seed。
@@ -12,7 +14,7 @@ import { eq } from "drizzle-orm";
  * observer/advisor/executor/coordinator。学术研究员沿用与 xiaoshu(数据分析师)
  * 一致的 advisor 等级 — 偏建议 / 报告产出，不直接执行破坏性操作。
  */
-describe("xiaoyan employee seed", () => {
+describeWithTestDatabase("xiaoyan employee seed", () => {
   it("xiaoyan exists with research_analyst role and 3 core skills bound", async () => {
     const xiaoyan = await db.query.aiEmployees.findFirst({
       where: eq(aiEmployees.slug, "xiaoyan"),

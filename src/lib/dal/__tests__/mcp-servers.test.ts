@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { mcpServers, organizations } from "@/db/schema";
@@ -9,7 +9,9 @@ import {
   getMcpServerById,
 } from "../mcp-servers";
 
-describe("DAL mcp-servers", () => {
+import { describeWithTestDatabase } from "@/db/__tests__/test-database";
+
+describeWithTestDatabase("DAL mcp-servers", () => {
   const orgId = randomUUID();
   const otherOrgId = randomUUID();
 

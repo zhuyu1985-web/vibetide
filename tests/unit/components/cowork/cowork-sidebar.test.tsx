@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
+import { JSDOM } from "jsdom";
 
 // 侧栏现自包含(内部调 server actions + router),渲染测试需 mock 这些依赖,
 // 否则会把 db/auth 模块拉进 jsdom。
@@ -18,6 +19,18 @@ vi.mock("@/app/actions/cowork-conversations", () => ({
 
 import { CoworkSidebar } from "@/components/cowork/cowork-sidebar";
 import type { Conversation } from "@/db/schema/conversations";
+
+// Node 25 起 Web Storage 默认开启，进程的全局对象上有一个 localStorage 访问器；没有给
+// --localstorage-file 时它取值是 undefined（Node 26 上实测）。vitest 的 jsdom 环境不覆盖
+// 全局对象上已有的键，所以这个测试里拿到的 localStorage 是 Node 的那个，不是 jsdom 的，
+// 组件在 useEffect 里读它就报错。这里换成 jsdom 的 Storage。Node 24 及以前全局上就是
+// jsdom 的 localStorage，typeof 不是 undefined，不走这段。
+if (typeof localStorage === "undefined") {
+  vi.stubGlobal(
+    "localStorage",
+    new JSDOM("", { url: "http://localhost/" }).window.localStorage,
+  );
+}
 
 const conversations = [
   {
