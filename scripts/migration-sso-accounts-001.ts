@@ -10,7 +10,9 @@
 // 会改哪些账号（同时满足）：
 //   - email 为空：只有免登建号不写邮箱，管理员建号和自助注册都要求邮箱
 //   - phone_hash 不为空：免登建号一定写手机号的查重哈希
-//   - password_hash 不为空且 password_hash_algo 是 argon2id：账号启用中，口令字段还是哈希
+//   - password_hash 不为空，并且口令登录会拿它当口令哈希校验（账号启用中，口令字段还是哈希）：
+//     password_hash_algo 是 argon2id，或者是空。算法列为空的行按列默认值 argon2id 处理，
+//     和口令登录取哈希的 getPasswordHashForLogin（src/lib/auth/password-hash.ts）相同
 // 没有邮箱的账号没有别的途径设置口令（src/db/set-initial-password.ts 按邮箱查找账号），
 // 所以这些账号的口令字段只可能是默认口令的哈希。
 //
@@ -45,12 +47,16 @@ function createDb(client: postgres.Sql) {
 
 type Db = Pick<ReturnType<typeof createDb>, "select" | "update">;
 
-/** 还需要转换的存量免登账号，条件见文件开头。 */
+/**
+ * 还需要转换的存量免登账号，条件见文件开头。
+ * 算法列为空的行按 argon2id 处理：口令登录对这样的行会校验 password_hash，
+ * 转换条件要和 getPasswordHashForLogin 的判断一致，否则这些账号转换之后仍然能用口令登录。
+ */
 export const LEGACY_SSO_ACCOUNTS: SQL = sql`
   ${schema.userProfiles.email} is null
   and ${schema.userProfiles.phoneHash} is not null
   and ${schema.userProfiles.passwordHash} is not null
-  and ${schema.userProfiles.passwordHashAlgo} = ${ARGON2ID_ALGO}
+  and coalesce(${schema.userProfiles.passwordHashAlgo}, ${ARGON2ID_ALGO}) = ${ARGON2ID_ALGO}
 `;
 
 export type SsoAccountMigrationResult = {
