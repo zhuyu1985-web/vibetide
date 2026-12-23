@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { db } from "@/db";
 import { aiEmployees } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { assembleAgent } from "@/lib/agent/assembly";
+
+import { describeWithTestDatabase } from "@/db/__tests__/test-database";
 
 /**
  * A6 Phase 2 — 验证 A5 Inngest Step 3 既有调用路径
@@ -20,7 +22,7 @@ import { assembleAgent } from "@/lib/agent/assembly";
  *
  * 依赖：Phase 1 已 seed xiaoyan（src/db/__tests__/seed-employees.test.ts 验过）。
  */
-describe("report_drafter SKILL.md → assembleAgent system prompt", () => {
+describeWithTestDatabase("report_drafter SKILL.md → assembleAgent system prompt", () => {
   it("xiaoyan + skillOverrides=['report_drafter'] 装配出的 systemPrompt 含 SKILL.md 核心要素", async () => {
     const xiaoyan = await db.query.aiEmployees.findFirst({
       where: eq(aiEmployees.slug, "xiaoyan"),

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { cmsSyncLogs, organizations } from "@/db/schema";
@@ -11,7 +11,9 @@ import {
 } from "../cms-sync-logs";
 import { eq } from "drizzle-orm";
 
-describe("DAL cms-sync-logs", () => {
+import { describeWithTestDatabase } from "@/db/__tests__/test-database";
+
+describeWithTestDatabase("DAL cms-sync-logs", () => {
   const orgId = randomUUID();
 
   beforeAll(async () => {

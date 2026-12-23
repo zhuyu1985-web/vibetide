@@ -63,11 +63,23 @@ jobs:
       - name: Check for uncommitted migrations
         run: |
           # 空输入绕过交互 prompt；stdin 关了即可
-          printf '\n' | pnpm exec drizzle-kit generate --name ci_drift_probe > /tmp/drizzle.log 2>&1 || true
+          # 退出码先存下来：这一步是 bash -e 跑的，命令以非 0 结束会让脚本当场中断，日志来不及打印。
+          # 注意 drizzle-kit 0.31.9 在 schema 读不了、或者停在交互式提问上时，退出码仍然是 0，所以下面靠输出文字判断。
+          rc=0
+          printf '\n' | pnpm exec drizzle-kit generate --name ci_drift_probe > /tmp/drizzle.log 2>&1 || rc=$?
           cat /tmp/drizzle.log
           if grep -Eq "Your SQL migration file|Changes in" /tmp/drizzle.log; then
             echo "::error::Schema drift detected. Run 'pnpm exec drizzle-kit generate' locally and commit the migration."
             # 清理试探性生成的 SQL 文件，避免影响后续步骤
+            git clean -fd supabase/migrations/ || true
+            exit 1
+          fi
+          # 没有漂移时 drizzle-kit 一定打印 No schema changes。缺少这一句有三种情况：generate 自己出错了（比如 schema 文件有语法错误）；
+          # 它停在交互式提问上（比如改了列在数据库里的名字，CI 上没人回答，也不会生成迁移文件）；或者它换了输出文字。都不能当作“没有漂移”放过。
+          if [ "$rc" -ne 0 ] || ! grep -q "No schema changes" /tmp/drizzle.log; then
+            # drizzle-kit 停在提问上时，提问那一行末尾没有换行，先输出一个空行，让下面的提示从行首开始
+            echo
+            echo "::error::drizzle-kit generate did not report 'No schema changes' (exit code $rc), so the drift check could not run. It failed (see its output above), or it stopped on an interactive question. Run 'pnpm exec drizzle-kit generate' locally, answer its questions, and commit the migration."
             git clean -fd supabase/migrations/ || true
             exit 1
           fi

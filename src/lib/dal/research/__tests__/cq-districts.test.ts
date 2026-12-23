@@ -1,8 +1,10 @@
 // src/lib/dal/research/__tests__/cq-districts.test.ts
-import { describe, it, expect } from "vitest";
+import { it, expect } from "vitest";
 import { listCqDistricts } from "../cq-districts";
 
-describe("listCqDistricts", () => {
+import { describeWithTestDatabase } from "@/db/__tests__/test-database";
+
+describeWithTestDatabase("listCqDistricts", () => {
   it("returns at least the 39 seeded Chongqing districts in sortOrder", async () => {
     const result = await listCqDistricts();
     expect(result.length).toBeGreaterThanOrEqual(39);
